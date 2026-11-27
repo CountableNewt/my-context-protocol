@@ -91,3 +91,42 @@ integrity and idempotent receipts, lifecycle authorization, provider failures,
 schema upgrades and current-schema snapshots. Browser-dependent live account and
 forge acceptance must use Chrome and an actual tenant host. Local tests do not
 claim production schema application, deployment, or external proposal acceptance.
+
+## Production verification — 2026-11-27
+
+The workflow implementation and provider corrections are merged in Tangled
+proposals #30–33. Production runs the tree at `02505ea`; the installed CLI reports
+`git-02505ea`.
+
+Migrations 017–019 were applied explicitly while production writers were paused
+and drained. An encrypted snapshot was restored and checked before the apply;
+the operator confirmed preservation of existing source rows. The migration
+registry advanced from 16 to 19 entries. The temporary operator deployment was
+removed and production was unpaused after promotion.
+
+Hosted acceptance used a dedicated project and temporary tenant key. CLI project
+creation, Tangled connection, sync, completed validation, release activation,
+actual tenant resolve/read, feedback reporting and revision-guarded triage passed.
+Authored-source creation produced Tangled proposal #34 with the supplied source
+checksum. Repeating the identical operation returned the identical saved receipt.
+The proposal was closed without merge, the key was revoked, and the test project
+was recoverably deleted. The signed-in internal browser confirmed that only the
+existing My Skills project remained and its active release was ready.
+
+The acceptance proposal did not change existing guidelines or test a production
+source merge. Corrected/removed feedback resolution gates and release transitions
+are covered by automated tests. Hosted GitHub
+proposal creation and private Tangled repository access were not exercised by this
+acceptance run.
+
+Bobbin metadata reads require a distinct service JWT per request because replay
+protection is enabled. The adapter serializes issuance within each bounded tree
+batch, then performs HTTP reads concurrently. Knot smart-HTTP push has a separate
+reusable-token policy. Post-reservation failures retain safe operation/phase/reason
+diagnostics and remain uncertain; they never authorize an automatic retry. Failed
+acceptance operations were reconciled against remote branch/proposal absence
+before new operation UUIDs were issued.
+
+Validation passed: full monorepo CI for the implementation, followed by complete
+backend format/vet/race/build checks after the provider corrections. Production
+was healthy with no temporary deployment-protection bypass remaining.
