@@ -27,8 +27,8 @@ type ServiceTokens interface {
 type ReadService struct{ Origin, DID, ArchiveMirrorOrigin string }
 
 // serviceReadAuthorization is minted internally for one actor, service and
-// method. Read-only Bobbin requests may reuse it until the short JWT expires;
-// they must not each contend for the actor's rotating OAuth session lease.
+// method. Bobbin consumes read service JWTs once; each request needs a distinct
+// authorization even when concurrent reads target the same method.
 type serviceReadAuthorization struct {
 	actor, audience, method, origin, token string
 }

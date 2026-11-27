@@ -157,19 +157,11 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 		seen[entry.Name] = true
 	}
 	const entryMethod = "org.tangled.temp.git.getEntry"
-	var authorization serviceReadAuthorization
-	if len(tree.Entries) > 0 {
-		// One reusable, method-bound service JWT covers this read-only batch.
-		// Minting one per parallel entry races the same durable OAuth lease.
-		authorization, err = c.authorizeRead(ctx, change.ActorDID, entryMethod)
-		if err != nil {
-			return nil, err
-		}
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	entries := make([]object.TreeEntry, len(tree.Entries))
 	var group sync.WaitGroup
+	var mint sync.Mutex
 	slots := make(chan struct{}, 8)
 	var firstErr error
 	var once sync.Once
@@ -187,6 +179,16 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 			entryPath := name
 			if path != "" {
 				entryPath = path + "/" + name
+			}
+			// Bobbin consumes service JWTs once. Serialize issuance so distinct
+			// credentials do not race the actor's rotating OAuth session lease,
+			// then release the mint lock before the bounded parallel HTTP read.
+			mint.Lock()
+			authorization, err := c.authorizeRead(ctx, change.ActorDID, entryMethod)
+			mint.Unlock()
+			if err != nil {
+				fail(err)
+				return
 			}
 			response, err := c.authorizedServiceRequest(ctx, authorization, url.Values{"repo": {change.RepositoryDID}, "ref": {change.ExpectedBase}, "path": {entryPath}})
 			if err != nil {

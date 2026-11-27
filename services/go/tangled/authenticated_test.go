@@ -12,12 +12,12 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
 )
 
-func TestReadBatchReusesOnlyItsScopedAuthorizationAndNeverFollowsRedirect(t *testing.T) {
+func TestReadAuthorizationIsRequestScopedAndNeverFollowsRedirect(t *testing.T) {
 	mints, requests := 0, 0
 	c := authenticatedClient(t, func(r *http.Request) (*http.Response, error) {
 		requests++
-		if r.URL.Host != "bobbin.example" || r.URL.Path != "/xrpc/org.tangled.temp.git.getEntry" || r.Header.Get("Authorization") != "Bearer batch-jwt" {
-			t.Fatal("batch credential escaped its method or origin")
+		if r.URL.Host != "bobbin.example" || r.URL.Path != "/xrpc/org.tangled.temp.git.getEntry" || r.Header.Get("Authorization") != fmt.Sprintf("Bearer request-jwt-%d", requests) {
+			t.Fatal("request credential was replayed or escaped its method/origin")
 		}
 		if r.URL.Query().Get("repo") != repoDID || r.URL.Query().Get("ref") != strings.Repeat("a", 40) {
 			t.Fatal("batch request lost pinned repository identity")
@@ -28,17 +28,23 @@ func TestReadBatchReusesOnlyItsScopedAuthorizationAndNeverFollowsRedirect(t *tes
 	})
 	c.Tokens = tokenFunc(func(_ context.Context, actor, audience, method string) (string, error) {
 		mints++
-		if mints != 1 || actor != actorDID || audience != bobbinDID || method != "org.tangled.temp.git.getEntry" {
-			t.Fatal("read batch minted a different actor/audience/method credential")
+		if mints > 2 || actor != actorDID || audience != bobbinDID || method != "org.tangled.temp.git.getEntry" {
+			t.Fatal("read request minted a different actor/audience/method credential")
 		}
-		return "batch-jwt", nil
+		return fmt.Sprintf("request-jwt-%d", mints), nil
 	})
 	authorization, err := c.authorizeRead(context.Background(), actorDID, "org.tangled.temp.git.getEntry")
 	if err != nil {
 		t.Fatal(err)
 	}
 	params := url.Values{"repo": {repoDID}, "ref": {strings.Repeat("a", 40)}, "path": {"SKILL.md"}}
-	for range 2 {
+	for index := range 2 {
+		if index > 0 {
+			authorization, err = c.authorizeRead(context.Background(), actorDID, "org.tangled.temp.git.getEntry")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		resp, err := c.authorizedServiceRequest(context.Background(), authorization, params)
 		if err != nil || resp.StatusCode != http.StatusFound {
 			t.Fatal("redirect should be returned without following it", err)
@@ -58,7 +64,7 @@ func TestReadBatchReusesOnlyItsScopedAuthorizationAndNeverFollowsRedirect(t *tes
 			t.Fatal("reused authorization after changing its " + field)
 		}
 	}
-	if mints != 1 || requests != 2 {
+	if mints != 2 || requests != 2 {
 		t.Fatalf("unexpected mint/request counts %d/%d", mints, requests)
 	}
 }

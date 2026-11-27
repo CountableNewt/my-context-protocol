@@ -113,10 +113,11 @@ lossy or altered source metadata fails before any external write. Only the four
 new Git objects are sent over authenticated receive-pack; there is no anonymous
 Git read or PDS-token forwarding for private writeback.
 
-Each directory's parallel `getEntry` reads share one short-lived method-bound
-service JWT minted before the batch. This avoids making eight reads contend for
-the same rotating OAuth session lease. Authorization remains bound to the exact
-actor, Bobbin origin, audience and method; redirects never receive the credential.
+Each `getEntry` request receives a distinct short-lived method-bound service JWT
+because Bobbin's read authentication rejects token replay. Issuance is serialized
+within each directory read to avoid contention for the rotating OAuth session
+lease; HTTP reads remain bounded to eight concurrent requests. Authorization stays
+bound to the exact actor, origin, audience and method; redirects never receive it.
 Required Bobbin method grants include `org.tangled.temp.git`
 `getBranch`, `listCommits`, `getTree`, `getEntry`, `getBlob`, and `getArchive`.
 

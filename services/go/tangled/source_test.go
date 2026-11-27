@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -48,11 +49,19 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			change.Branch = request.Branch()
 			pushes := 0
 			var entryMints atomic.Int32
+			var minting atomic.Bool
+			var consumed sync.Map
 			c := clientForEndpoint(t, "https://knot.example/repo/6fsyucgyitqeptzh2l665dyqwy", func(req *http.Request) (*http.Response, error) {
 				if req.URL.Host == "bobbin.example" {
 					expectedAuthorization := "Bearer bobbin-jwt"
 					if strings.HasSuffix(req.URL.Path, "/org.tangled.temp.git.getEntry") {
-						expectedAuthorization = "Bearer entry-batch-jwt"
+						expectedAuthorization = req.Header.Get("Authorization")
+						if !strings.HasPrefix(expectedAuthorization, "Bearer entry-jwt-") {
+							t.Fatal("entry request lacked a distinct scoped JWT")
+						}
+						if _, replay := consumed.LoadOrStore(expectedAuthorization, true); replay {
+							return response(http.StatusUnauthorized, []byte(`{"error":"TokenReplay"}`)), nil
+						}
 					}
 					if req.Header.Get("Authorization") != expectedAuthorization {
 						t.Fatal("private source lost authorization")
@@ -153,15 +162,16 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			})
 			c.ReadService = &ReadService{Origin: "https://bobbin.example", DID: bobbinDID}
 			c.Tokens = tokenFunc(func(_ context.Context, actor, audience, method string) (string, error) {
+				if !minting.CompareAndSwap(false, true) {
+					return "", fmt.Errorf("concurrent rotating OAuth token mint")
+				}
+				defer minting.Store(false)
 				if actor != actorDID {
 					t.Fatal("wrong actor")
 				}
 				if audience == bobbinDID {
 					if method == "org.tangled.temp.git.getEntry" {
-						if entryMints.Add(1) > 1 {
-							return "", fmt.Errorf("getEntry token minted per file instead of per directory")
-						}
-						return "entry-batch-jwt", nil
+						return fmt.Sprintf("entry-jwt-%d", entryMints.Add(1)), nil
 					}
 					return "bobbin-jwt", nil
 				}
@@ -171,8 +181,8 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			if err != nil || pushes != 1 || result.Base != base.String() {
 				t.Fatal(result, pushes, err)
 			}
-			if entryMints.Load() != 1 {
-				t.Fatalf("getEntry batch mints = %d, want 1", entryMints.Load())
+			if entryMints.Load() != int32(len(entries)) {
+				t.Fatalf("getEntry request mints = %d, want %d", entryMints.Load(), len(entries))
 			}
 		})
 	}

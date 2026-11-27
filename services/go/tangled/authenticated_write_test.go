@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -45,6 +46,7 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			pushes := 0
 			var entryMints atomic.Int32
 			var minting atomic.Bool
+			var consumed sync.Map
 			c := clientFor(t, func(r *http.Request) (*http.Response, error) {
 				if strings.Contains(r.URL.Path, "git-upload-pack") {
 					t.Fatal("private source read through anonymous Git")
@@ -52,7 +54,13 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 				if r.URL.Host == "bobbin.example" {
 					expectedAuthorization := "Bearer bobbin-jwt"
 					if strings.HasSuffix(r.URL.Path, "/org.tangled.temp.git.getEntry") {
-						expectedAuthorization = "Bearer entry-batch-jwt"
+						expectedAuthorization = r.Header.Get("Authorization")
+						if !strings.HasPrefix(expectedAuthorization, "Bearer entry-jwt-") {
+							t.Fatal("entry request lacked a distinct method-bound JWT")
+						}
+						if _, replay := consumed.LoadOrStore(expectedAuthorization, true); replay {
+							return response(http.StatusUnauthorized, []byte(`{"error":"TokenReplay"}`)), nil
+						}
 					}
 					if r.Header.Get("Authorization") != expectedAuthorization {
 						t.Fatal("private source request lacked actor authorization")
@@ -192,10 +200,7 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 				}
 				if audience == bobbinDID {
 					if method == "org.tangled.temp.git.getEntry" {
-						if entryMints.Add(1) > 2 {
-							return "", fmt.Errorf("getEntry token minted per file instead of per directory")
-						}
-						return "entry-batch-jwt", nil
+						return fmt.Sprintf("entry-jwt-%d", entryMints.Add(1)), nil
 					}
 					return "bobbin-jwt", nil
 				}
@@ -212,12 +217,15 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			} else if err != nil || pushes != 1 || result.Base != base.String() {
 				t.Fatalf("authenticated private write %+v %v", result, err)
 			}
-			wantMints := int32(2) // Root and the existing .mycontext directory.
+			wantMints := int32(len(entries) + len(policyEntries))
 			if corrupt {
-				wantMints = 1 // Integrity failure prevents traversing the second tree.
-			}
-			if entryMints.Load() != wantMints {
-				t.Fatalf("getEntry batch mints = %d, want %d", entryMints.Load(), wantMints)
+				// Integrity failure cancels the root batch before it can read the
+				// policy directory; already-started requests may still mint once.
+				if entryMints.Load() < 1 || entryMints.Load() > int32(len(entries)) {
+					t.Fatalf("unexpected canceled entry mint count %d", entryMints.Load())
+				}
+			} else if entryMints.Load() != wantMints {
+				t.Fatalf("getEntry request mints = %d, want %d", entryMints.Load(), wantMints)
 			}
 		})
 	}
