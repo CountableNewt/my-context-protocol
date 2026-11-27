@@ -69,6 +69,11 @@ func advertisedGit(t *testing.T, service string, refs map[string]plumbing.Hash) 
 }
 
 func TestMetadataGitWriteUsesNativeBoundedTransportAndOnlyCreatesProposalBranch(t *testing.T) {
+	for _, endpoint := range []string{"https://knot.example", "https://knot.example/repo/6fsyucgyitqeptzh2l665dyqwy"} {
+		t.Run(endpoint, func(t *testing.T) { testMetadataGitWriteEndpoint(t, endpoint) })
+	}
+}
+func testMetadataGitWriteEndpoint(t *testing.T, endpoint string) {
 	store, base, objects := gitFixture(t)
 	change := metadataChange(base)
 	var pack bytes.Buffer
@@ -78,7 +83,7 @@ func TestMetadataGitWriteUsesNativeBoundedTransportAndOnlyCreatesProposalBranch(
 	var pushed plumbing.Hash
 	pushes := 0
 	calls := 0
-	c := clientFor(t, func(r *http.Request) (*http.Response, error) {
+	c := clientForEndpoint(t, endpoint, func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.URL.Host != "knot.example" || !strings.HasPrefix(r.URL.Path, "/"+repoDID+"/") {
 			t.Fatal("unverified Git URL")
