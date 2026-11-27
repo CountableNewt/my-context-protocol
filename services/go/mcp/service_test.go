@@ -28,7 +28,7 @@ const skillRowID = "11111111-1111-4111-8111-111111111111"
 
 func fixture(t *testing.T) (*Service, SQLStore, *sqlitetest.DB) {
 	t.Helper()
-	db := sqlitetest.New(t, migrations.BaselineSQL+MigrationSQL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+MigrationSQL+LifecycleMigrationSQL)
 	document := skillruntime.Document{SchemaVersion: 1, ID: "test-skill", Name: "Test Skill", Description: "Deployment guidance", Kind: "operating", Scope: "global", Activation: skillruntime.Activation{Mode: "always", Intents: []string{}, Events: []string{}, Tags: []string{}, Examples: []string{}}, Enforcement: "required", Requires: []skillruntime.Requirement{}, ConflictsWith: []string{}, Instructions: "# Test\nApply guidance.", Source: skillruntime.Source{Path: "test-skill/SKILL.md", Checksum: security.HashToken("body")}, Version: "v1", Validation: skillruntime.Validation{MissingFields: []string{}, Warnings: []string{}}}
 	canonical, _ := json.Marshal(document)
 	statements := []turso.Statement{

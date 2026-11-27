@@ -173,13 +173,15 @@ func TestEveryProjectXRPCOperationRetainsOwnerIsolation(t *testing.T) {
 					value = projectID
 				case "release_id":
 					value = releaseID
-				case "skill_id", "key_id":
+				case "skill_id", "key_id", "feedback_id":
 					value = skillID
 				}
 				if op.Method == "GET" {
 					query.Set(field.Name, value)
 				} else if field.Boolean {
 					body[field.Name] = true
+				} else if field.Name == "expected_revision" && strings.Contains(op.NSID, ".feedback.") {
+					body[field.Name] = 0
 				} else {
 					body[field.Name] = value
 				}
@@ -223,6 +225,51 @@ func TestXRPCKeyManagementAndTypedQueryParameters(t *testing.T) {
 	expectStatus(t, apiCall(t, s, "GET", "analytics.getAccountTimeseries?range=24h", ""), 200)
 }
 
+func TestXRPCProjectLifecycleRoundTrip(t *testing.T) {
+	p := principalFor(ownerID, false, "project.updateProject", "project.setSlug", "project.archiveProject", "project.restoreProject", "project.deleteProject", "project.listProjects", "project.getProject", "repository.disconnectRepository")
+	s := xrpcFixture(t, &p)
+	body := `{"project_id":"` + projectID + `"}`
+	w := apiCall(t, s, "POST", "project.setSlug", `{"project_id":"`+projectID+`","slug":"new-display-slug"}`)
+	expectStatus(t, w, 200)
+	if got := object(t, w); got["slug"] != "new-display-slug" || got["subdomain"] != "owned" {
+		t.Fatal("XRPC slug update changed tenant identity", got)
+	}
+	w = apiCall(t, s, "POST", "project.archiveProject", body)
+	expectStatus(t, w, 200)
+	if object(t, w)["archived"] != true {
+		t.Fatal("archive state omitted from typed response", w.Body.String())
+	}
+	expectStatus(t, apiCall(t, s, "POST", "project.restoreProject", body), 200)
+	w = apiCall(t, s, "POST", "project.deleteProject", body)
+	expectStatus(t, w, 200)
+	if got := object(t, w); got["deleted"] != true || got["deletion_mode"] != "recoverable" {
+		t.Fatal("recoverable deletion semantics omitted from typed response", got)
+	}
+	// Repeating a lost-response deletion is safe and discoverable.
+	expectStatus(t, apiCall(t, s, "POST", "project.deleteProject", body), 200)
+	for _, test := range []struct {
+		query string
+		count int
+	}{{"", 0}, {"?include_deleted=true", 1}} {
+		w = apiCall(t, s, "GET", "project.listProjects"+test.query, "")
+		expectStatus(t, w, 200)
+		projects := object(t, w)["projects"].([]any)
+		if len(projects) != test.count {
+			t.Fatal("typed project listing hid recoverable state incorrectly", w.Body.String())
+		}
+	}
+	expectStatus(t, apiCall(t, s, "POST", "project.updateProject", `{"project_id":"`+projectID+`","name":"Deleted mutation"}`), 409)
+	expectStatus(t, apiCall(t, s, "POST", "project.restoreProject", body), 200)
+	w = apiCall(t, s, "POST", "repository.disconnectRepository", body)
+	expectStatus(t, w, 200)
+	if object(t, w)["releases_preserved"] != true {
+		t.Fatal("disconnect safety omitted from typed response", w.Body.String())
+	}
+	// Exact method scopes remain mandatory for the new lifecycle procedures.
+	p.Scopes = map[string]bool{"rpc:" + xrpc.Namespace + "project.getProject": true}
+	expectStatus(t, apiCall(t, s, "POST", "project.deleteProject", body), 403)
+}
+
 // nativeOperationRequest maps only routing and transport encoding. It does not
 // reproduce application validation, authorization, or product behavior.
 func nativeOperationRequest(op xrpc.Operation, query url.Values, body map[string]any) (string, string) {
@@ -235,7 +282,7 @@ func nativeOperationRequest(op xrpc.Operation, query url.Values, body map[string
 	for k, values := range query {
 		nativeQuery[k] = append([]string(nil), values...)
 	}
-	for _, field := range []string{"project_id", "release_id", "skill_id", "key_id", "account_id"} {
+	for _, field := range []string{"project_id", "release_id", "skill_id", "key_id", "feedback_id", "account_id"} {
 		placeholder := "{" + field + "}"
 		if !strings.Contains(path, placeholder) {
 			continue
