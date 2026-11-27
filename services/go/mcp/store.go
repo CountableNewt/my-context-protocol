@@ -17,6 +17,10 @@ import (
 var ErrCredential = errors.New("invalid credential")
 var ErrLimit = errors.New("limit exceeded")
 
+// LifecycleMigrationSQL is applied explicitly with the control lifecycle migration.
+// Legacy suspended_at values came from retired plan limits and have no authority.
+const LifecycleMigrationSQL = `CREATE TABLE project_archives(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,archived_at INTEGER NOT NULL);`
+
 const MigrationSQL = `CREATE TABLE IF NOT EXISTS mcp_catalog_revisions(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,revision INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS mcp_resource_subscriptions(project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,subscriber_id TEXT NOT NULL,uri TEXT NOT NULL,created_at REAL NOT NULL,PRIMARY KEY(project_id,subscriber_id,uri));
 CREATE TABLE IF NOT EXISTS mcp_rate_limits(bucket_key TEXT NOT NULL,window_start INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(bucket_key,window_start));`
@@ -130,7 +134,7 @@ func project(r row) Project {
 const projectSelect = `p.subdomain,p.custom_domain,p.custom_domain_verified_at,p.account_id,p.id AS project_id,p.name AS project_name,p.active_release_id,p.mcp_catalog_markdown_override`
 
 func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.custom_domain=? AND p.custom_domain_verified_at IS NOT NULL AND p.suspended_at IS NULL LIMIT 1", turso.Text(host))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.custom_domain=? AND p.custom_domain_verified_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id) LIMIT 1", turso.Text(host))
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +145,7 @@ func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project,
 	if base != "" && strings.HasSuffix(host, "."+base) {
 		prefix := strings.TrimSuffix(host, "."+base)
 		if prefix != "" && !strings.Contains(prefix, ".") {
-			rows, err = query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.subdomain=? AND p.suspended_at IS NULL LIMIT 1", turso.Text(prefix))
+			rows, err = query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.subdomain=? AND NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id) LIMIT 1", turso.Text(prefix))
 			if err != nil {
 				return nil, err
 			}
@@ -155,7 +159,7 @@ func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project,
 }
 func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now time.Time) (Principal, error) {
 	hash := security.HashToken(raw)
-	rows, err := query(ctx, s.DB, "SELECT k.id AS credential_id,"+projectSelect+" FROM api_keys k JOIN projects p ON p.id=k.project_id WHERE k.key_hash=? AND k.status='active' AND p.suspended_at IS NULL LIMIT 1", turso.Text(hash))
+	rows, err := query(ctx, s.DB, "SELECT k.id AS credential_id,"+projectSelect+" FROM api_keys k JOIN projects p ON p.id=k.project_id WHERE k.key_hash=? AND k.status='active' AND NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id) LIMIT 1", turso.Text(hash))
 	if err != nil {
 		return Principal{}, err
 	}
@@ -174,7 +178,7 @@ func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now 
 	if !oauth {
 		return Principal{}, ErrCredential
 	}
-	rows, err = query(ctx, s.DB, "SELECT t.id AS credential_id,t.mcp_oauth_client_id,t.subject_type,t.account_id,t.scope,"+projectSelect+" FROM mcp_oauth_access_tokens t JOIN projects p ON p.id=t.project_id JOIN mcp_oauth_clients c ON c.id=t.mcp_oauth_client_id WHERE p.suspended_at IS NULL AND c.status='active' AND t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>? LIMIT 1", turso.Text(hash), turso.Integer(now.Unix()))
+	rows, err = query(ctx, s.DB, "SELECT t.id AS credential_id,t.mcp_oauth_client_id,t.subject_type,t.account_id,t.scope,"+projectSelect+" FROM mcp_oauth_access_tokens t JOIN projects p ON p.id=t.project_id JOIN mcp_oauth_clients c ON c.id=t.mcp_oauth_client_id WHERE NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id) AND c.status='active' AND t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>? LIMIT 1", turso.Text(hash), turso.Integer(now.Unix()))
 	if err != nil {
 		return Principal{}, err
 	}
@@ -197,7 +201,7 @@ func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now 
 	return Principal{ID: text(r, "credential_id"), ClientIdentity: "oauth:" + text(r, "mcp_oauth_client_id") + ":" + subject, Kind: kind, Project: project(r)}, nil
 }
 func (s SQLStore) Snapshot(ctx context.Context, id string) (skillruntime.Snapshot, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND p.suspended_at IS NULL", turso.Text(id))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id)", turso.Text(id))
 	if err != nil {
 		return skillruntime.Snapshot{}, err
 	}
@@ -430,7 +434,7 @@ func contains(values []string, value string) bool {
 }
 
 func (s SQLStore) ProjectByID(ctx context.Context, id string) (*Project, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND p.suspended_at IS NULL", turso.Text(id))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM project_archives a WHERE a.project_id=p.id)", turso.Text(id))
 	if err != nil {
 		return nil, err
 	}

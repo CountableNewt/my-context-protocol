@@ -16,7 +16,7 @@ import (
 
 // Select one repository consistently for legacy projects with multiple connections.
 // The join keeps dashboard listings to one query regardless of project count.
-const projectSelect = `SELECT p.*,(SELECT d.deleted_at FROM project_deletions d WHERE d.project_id=p.id) AS deleted_at,r.provider AS connection_provider,r.repo_owner AS connection_owner,r.repo_name AS connection_name,r.default_branch AS connection_branch
+const projectSelect = `SELECT p.*,(SELECT a.archived_at FROM project_archives a WHERE a.project_id=p.id) AS archived_at,(SELECT d.deleted_at FROM project_deletions d WHERE d.project_id=p.id) AS deleted_at,r.provider AS connection_provider,r.repo_owner AS connection_owner,r.repo_name AS connection_name,r.default_branch AS connection_branch
 FROM projects p LEFT JOIN repo_connections r ON r.id=(SELECT first.id FROM repo_connections first WHERE first.project_id=p.id ORDER BY first.created_at ASC,first.id ASC LIMIT 1)`
 
 func (s *Service) projectResponse(p row) row {
@@ -35,7 +35,7 @@ func (s *Service) projectResponse(p row) row {
 	if host != "" {
 		mcp = "https://" + host + s.cfg.MCPPath
 	}
-	result := row{"id": p["id"], "account_id": p["account_id"], "name": p["name"], "slug": p["slug"], "subdomain": str(p["subdomain"]), "created_at": requiredDate(p["created_at"]), "custom_domain": p["custom_domain"], "custom_domain_verified_at": date(p["custom_domain_verified_at"]), "active_release_id": p["active_release_id"], "mcp_url": mcp, "mcp_oauth_enabled": s.cfg.MCPOAuthEnabled, "suspended_at": date(p["suspended_at"]), "repo_connection": connection}
+	result := row{"id": p["id"], "account_id": p["account_id"], "name": p["name"], "slug": p["slug"], "subdomain": str(p["subdomain"]), "created_at": requiredDate(p["created_at"]), "custom_domain": p["custom_domain"], "custom_domain_verified_at": date(p["custom_domain_verified_at"]), "active_release_id": p["active_release_id"], "mcp_url": mcp, "mcp_oauth_enabled": s.cfg.MCPOAuthEnabled, "suspended_at": date(p["archived_at"]), "repo_connection": connection}
 	result["deleted"] = p["deleted_at"] != nil
 	result["deleted_at"] = date(p["deleted_at"])
 	if completed, ok := p["atproto_publication_completed"]; ok && s.cfg.Records != nil {
@@ -127,8 +127,14 @@ func (s *Service) keys(r *http.Request, p row, path []string) (any, int, error) 
 			}
 			key := "mcp_" + token
 			prefix := key[:12]
-			_, e = s.exec(ctx, "INSERT INTO api_keys(id,project_id,name,key_prefix,key_hash,status,created_at) VALUES(?,?,?,?,?,'active',?)", id, pid, name, prefix, security.HashToken(key), s.now().Unix())
-			return row{"id": id, "key": key, "prefix": prefix, "name": name}, 200, e
+			result, e := s.exec(ctx, "INSERT INTO api_keys(id,project_id,name,key_prefix,key_hash,status,created_at) SELECT ?,?,?,?,?,'active',? WHERE NOT EXISTS(SELECT 1 FROM project_deletions WHERE project_id=?)", id, pid, name, prefix, security.HashToken(key), s.now().Unix(), pid)
+			if e != nil {
+				return nil, 0, e
+			}
+			if result.AffectedRowCount != 1 {
+				return nil, 0, apiError{409, "Project was deleted; restore it before creating a key"}
+			}
+			return row{"id": id, "key": key, "prefix": prefix, "name": name}, 200, nil
 		}
 	}
 	if len(path) != 1 {

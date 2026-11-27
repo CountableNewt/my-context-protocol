@@ -16,7 +16,7 @@ import (
 
 func TestExactRecipientCoordinationExcludedAndOtherQuotaPreserved(t *testing.T) {
 	ctx := context.Background()
-	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL+mcp.LifecycleMigrationSQL)
 	pub, _, err := operatorbackup.Generate()
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestExactRecipientCoordinationExcludedAndOtherQuotaPreserved(t *testing.T) 
 }
 func TestSnapshotApplyRequiresExactReviewedSource(t *testing.T) {
 	ctx := context.Background()
-	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL+mcp.LifecycleMigrationSQL)
 	pub, priv, err := operatorbackup.Generate()
 	if err != nil {
 		t.Fatal(err)
