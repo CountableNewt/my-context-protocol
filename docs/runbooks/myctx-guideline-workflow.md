@@ -149,3 +149,21 @@ failure preserves the tool outcome, emits a safe runtime diagnostic and sets
 
 The earlier period without stored request logs cannot be reconstructed from tool
 responses. Enabling public telemetry is not necessary to restore private logs.
+
+### Hosted verification — 2026-11-27
+
+Tangled proposal #36 is merged; production runs the code at `e8bcce8`. Full
+monorepo CI passed. After a verified writer drain, an encrypted production backup
+was restored and checked. An initial apply transport failure returned an empty
+502; a second independently restored snapshot matched the original fingerprint
+exactly before a fresh signed apply was permitted. The completed apply confirmed
+all prior source rows were preserved, and the migration registry advanced from
+19 to 20 entries.
+
+After promotion, this app's existing My Skills MCP connection successfully called
+`resolve_context`. The dashboard displayed its new API-key `tools/call` entry at
+4:15 PM EST with HTTP 200 and the configured client label. Public telemetry
+consent and runtime telemetry remained disabled. Existing historical entries
+remained visible. The temporary operator deployment and automation credential
+were removed; production was healthy and unpaused with no temporary bypass or
+application runtime errors in the post-release scan.
