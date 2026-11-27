@@ -22,6 +22,9 @@ func TestRecordErrorPreservesSafeOperationDiagnostics(t *testing.T) {
 		if got := recordError(original); got != original {
 			t.Fatalf("operation diagnostics were replaced: %v", got)
 		}
+		if got := recordError(fmt.Errorf("private context: %w", original)); got != original {
+			t.Fatalf("wrapped operation diagnostics were lost: %v", got)
+		}
 	}
 }
 
