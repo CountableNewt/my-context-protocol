@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
+	"github.com/CountableNewt/my-context-protocol/services/go/recordservice"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 )
 
@@ -235,12 +236,16 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 	statements = append(statements, turso.Statement{SQL: "UPDATE compiled_skills SET exposure_type=?,risk_level=?,status=?,summary=?,skill_body=?,body_diff_unified=?,body_diff_prior_release_id=?,canonical_json=?,kind=?,scope=?,activation_mode=?,enforcement=?,priority=?,version=?,clarification_required=?,clarification_json=? WHERE id=? AND release_id=?", Args: values(skill["exposure_type"], skill["risk_level"], skill["status"], skill["summary"], skill["skill_body"], skill["body_diff_unified"], skill["body_diff_prior_release_id"], skill["canonical_json"], skill["kind"], skill["scope"], skill["activation_mode"], skill["enforcement"], skill["priority"], skill["version"], boolean(skill["clarification_required"]), encode(skill["clarification_questions"]), sid, rid)}, turso.Statement{SQL: "UPDATE capability_defs SET type=?,schema_json=? WHERE compiled_skill_id=?", Args: values(capType, skill["schema_json"], sid)}, revisionStatement(pid))
 	// Guard the whole mutation, including routing and overrides, within its write
 	// transaction. A concurrent edit must not partially apply stale fields.
-	guard := []turso.Statement{
-		{SQL: "CREATE TEMP TABLE compiled_edit_guard(valid INTEGER CHECK(valid=1))"},
-		{SQL: "INSERT INTO compiled_edit_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM compiled_skills WHERE id=? AND release_id=? AND canonical_json IS ? AND skill_body IS ? AND version IS ?) THEN 1 ELSE 0 END", Args: values(sid, rid, beforeCanonical, beforeBody, beforeVersion)},
+	if !recordservice.CanonicalScope(ctx) {
+		// Canonical commands already have a manifest compare-and-swap guard and
+		// accept only the supported native SQL shapes, rather than temporary DDL.
+		guard := []turso.Statement{
+			{SQL: "CREATE TEMP TABLE compiled_edit_guard(valid INTEGER CHECK(valid=1))"},
+			{SQL: "INSERT INTO compiled_edit_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM compiled_skills WHERE id=? AND release_id=? AND canonical_json IS ? AND skill_body IS ? AND version IS ?) THEN 1 ELSE 0 END", Args: values(sid, rid, beforeCanonical, beforeBody, beforeVersion)},
+		}
+		statements = append(guard, statements...)
+		statements = append(statements, turso.Statement{SQL: "DROP TABLE compiled_edit_guard"})
 	}
-	statements = append(guard, statements...)
-	statements = append(statements, turso.Statement{SQL: "DROP TABLE compiled_edit_guard"})
 	if _, e = s.db.Batch(ctx, statements); e != nil {
 		current, readErr := s.one(ctx, "SELECT canonical_json,skill_body FROM compiled_skills WHERE id=? AND release_id=?", sid, rid)
 		if readErr == nil && (current == nil || current["canonical_json"] != beforeCanonical || current["skill_body"] != beforeBody) {
