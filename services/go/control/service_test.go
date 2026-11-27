@@ -28,7 +28,7 @@ const revisionDDL = "CREATE TABLE mcp_catalog_revisions(project_id TEXT PRIMARY 
 
 func fixture(t *testing.T) (*Service, *sqlitetest.DB) {
 	t.Helper()
-	db := sqlitetest.New(t, migrations.BaselineSQL+revisionDDL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+revisionDDL+LifecycleMigrationSQL)
 	s, e := New(db, identity.SQLStore{DB: db}, Config{FrontendOrigins: []string{"https://app.example.com"}, MCPBaseDomain: "mcp.example.com", MCPOAuthEnabled: true})
 	if e != nil {
 		t.Fatal(e)
