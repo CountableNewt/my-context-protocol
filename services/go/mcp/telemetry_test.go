@@ -32,7 +32,7 @@ func (s *telemetryFailureStore) Log(context.Context, RequestLog) error {
 	}
 	return s.logErr
 }
-func TestNativeTelemetryFailurePreservesCommittedFeedbackAndPrecedesResponse(t *testing.T) {
+func TestPrivateLogFailurePreservesCommittedFeedbackAndPrecedesResponse(t *testing.T) {
 	service, base, db := fixture(t)
 	store := &telemetryFailureStore{Store: base, logErr: errors.New("PDS unavailable")}
 	service.store = store
@@ -48,7 +48,7 @@ func TestNativeTelemetryFailurePreservesCommittedFeedbackAndPrecedesResponse(t *
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	service.ServeHTTP(writer, request)
-	if writer.Code != 200 || writer.Header().Get("X-Myctx-Telemetry-Publication") != "failed" {
+	if writer.Code != 200 || writer.Header().Get("X-Myctx-Request-Log") != "failed" || writer.Header().Get("X-Myctx-Telemetry-Publication") != "" {
 		t.Fatal(writer.Code, writer.Header(), writer.Body.String())
 	}
 	if result(t, writer)["structuredContent"].(map[string]any)["effectStatus"] != "draft" {
@@ -81,23 +81,27 @@ func TestNativeAndXRPCTelemetryPendingPreservePrimarySuccess(t *testing.T) {
 	if writer.Code != 200 || writer.Header().Get("X-Myctx-Telemetry-Publication") != "pending" {
 		t.Fatal(writer.Code, writer.Header(), writer.Body.String())
 	}
-	if store.records != 2 || store.logs != 0 {
-		t.Fatal("pending observations followed by dependent log mutation", store.records, store.logs)
+	if store.records != 2 || store.logs != 2 {
+		t.Fatal("private logs must survive pending public observations", store.records, store.logs)
 	}
 }
 
-type noConsentDB struct{ calls int }
+type noConsentDB struct {
+	calls int
+	sql   string
+}
 
-func (d *noConsentDB) Execute(context.Context, turso.Statement) (*turso.Result, error) {
+func (d *noConsentDB) Execute(_ context.Context, stmt turso.Statement) (*turso.Result, error) {
 	d.calls++
-	return nil, errors.New("unexpected SQL")
+	d.sql = stmt.SQL
+	return &turso.Result{}, nil
 }
 func (d *noConsentDB) Batch(context.Context, []turso.Statement) ([]turso.Result, error) {
 	d.calls++
 	return nil, errors.New("unexpected SQL")
 }
 func (d *noConsentDB) TelemetryPublicationAllowed(context.Context) bool { return false }
-func TestCanonicalTelemetryWithoutPublicConsentDoesNotWrite(t *testing.T) {
+func TestPrivateLogsDoNotRequirePublicTelemetryConsent(t *testing.T) {
 	db := &noConsentDB{}
 	store := SQLStore{DB: db}
 	if err := store.Log(context.Background(), RequestLog{ProjectID: "project"}); err != nil {
@@ -106,7 +110,7 @@ func TestCanonicalTelemetryWithoutPublicConsentDoesNotWrite(t *testing.T) {
 	if err := store.Record(context.Background(), "project", "client", []Observation{{Type: "surfaced"}}); err != nil {
 		t.Fatal(err)
 	}
-	if db.calls != 0 {
-		t.Fatal("published without renewed consent")
+	if db.calls != 1 || !strings.HasPrefix(db.sql, "INSERT INTO private_request_logs(") {
+		t.Fatal("private request logging must be independent of public observation consent")
 	}
 }
