@@ -17,7 +17,11 @@
             "dev.mycontextprotocol.repository.syncRepository",
             "dev.mycontextprotocol.repository.listRepositories",
             "dev.mycontextprotocol.repository.getSyncJob",
-            "dev.mycontextprotocol.repository.listTangledRepositories"
+            "dev.mycontextprotocol.repository.listTangledRepositories",
+            "dev.mycontextprotocol.repository.proposeSourceChange",
+            "dev.mycontextprotocol.repository.getSource",
+            "dev.mycontextprotocol.repository.listSourceProposals",
+            "dev.mycontextprotocol.repository.disconnectRepository"
           ]
         }
       ]

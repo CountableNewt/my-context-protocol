@@ -374,7 +374,11 @@ revision. Read that revision before each update. A stale `expected_revision` fai
 with a conflict instead of overwriting another agent's or user's triage. A
 resolved entry requires a nonempty explanation and a corrected version in the
 project's active ready release; a completed same-project source proposal may be
-linked with `source_proposal_id`.
+linked with `source_proposal_id`. Resolution defaults to `resolution_kind=updated`.
+When the correction removes an obsolete guideline, set `resolution_kind=removed`
+and omit `resolved_version`; the active ready validated release must no longer
+contain a ready skill with the observed skill ID. Both resolution kinds reject
+archived projects and absent, malformed, or failed latest validation reports.
 
 `skills source` returns the exact authored file in `source` plus its Git `revision`
 and SHA256 `checksum`. To prepare a reviewable source change, save the returned
@@ -444,7 +448,7 @@ usage through `tenant usage` when project telemetry is enabled.
 ### Project lifecycle controls
 
 ```sh
-myctx projects update --id PROJECT_UUID --set 'slug="new-project-slug"'
+myctx projects set-slug --id PROJECT_UUID --set 'slug="new-project-slug"'
 myctx projects archive --id PROJECT_UUID
 myctx projects restore --id PROJECT_UUID
 myctx projects delete --id PROJECT_UUID

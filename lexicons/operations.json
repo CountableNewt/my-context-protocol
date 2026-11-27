@@ -684,6 +684,149 @@
       "contract": "draft",
       "runtime": "implemented",
       "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/feedback",
+      "nsid": "dev.mycontextprotocol.feedback.listFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/feedback",
+      "nsid": "dev.mycontextprotocol.feedback.reportFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/feedback/{feedback_id}",
+      "nsid": "dev.mycontextprotocol.feedback.getFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "PATCH",
+      "path": "/projects/{project_id}/feedback/{feedback_id}",
+      "nsid": "dev.mycontextprotocol.feedback.updateFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/source-proposals",
+      "nsid": "dev.mycontextprotocol.repository.proposeSourceChange",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/source",
+      "nsid": "dev.mycontextprotocol.repository.getSource",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/source-proposals",
+      "nsid": "dev.mycontextprotocol.repository.listSourceProposals",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/archive",
+      "nsid": "dev.mycontextprotocol.project.archiveProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/restore",
+      "nsid": "dev.mycontextprotocol.project.restoreProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}",
+      "nsid": "dev.mycontextprotocol.project.deleteProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/repo-connection",
+      "nsid": "dev.mycontextprotocol.repository.disconnectRepository",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/custom-domain",
+      "nsid": "dev.mycontextprotocol.domain.removeDomain",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/slug",
+      "nsid": "dev.mycontextprotocol.project.setSlug",
+      "source": "services/go/control/lifecycle.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
     }
   ],
   "exceptions": [

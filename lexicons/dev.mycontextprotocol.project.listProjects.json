@@ -30,7 +30,11 @@
       ],
       "parameters": {
         "type": "params",
-        "properties": {}
+        "properties": {
+          "include_deleted": {
+            "type": "boolean"
+          }
+        }
       },
       "output": {
         "encoding": "application/json",
