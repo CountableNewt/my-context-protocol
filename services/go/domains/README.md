@@ -38,3 +38,13 @@ replayed. See [short-lived tokens](https://vercel.com/docs/integrations/create-i
 Keep these credentials out of ordinary branch previews: project access spans the
 single project's deployments and permission to mutate its live domains. A separate
 deployment OIDC token is not a substitute for this Vercel REST API authentication.
+
+Custom-domain removal uses the project-scoped
+[remove-project-domain endpoint](https://vercel.com/docs/domains/working-with-domains/remove-a-domain).
+The provider reads and checks the configured Vercel project association before
+issuing `DELETE /v9/projects/{project}/domains/{hostname}`. It does not delete
+registrations, team domain ownership, or DNS records. Uncertain provider failures
+preserve application routing state; an absent association can complete a prior
+partially finished removal. Local hostname, verification token, and verification
+time are cleared through the application database with a conditional update so
+concurrent replacement cannot be erased. A repeated completed removal is a no-op.
