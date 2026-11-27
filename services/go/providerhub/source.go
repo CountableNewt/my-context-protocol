@@ -113,28 +113,28 @@ func (h *Hub) ProposeSource(ctx context.Context, account, project string, input 
 	}
 	branch, err := writer.WriteAuthenticatedSourceBranch(ctx, tangled.MetadataChange{ActorDID: binding.ActorDID, RepositoryDID: binding.RepositoryDID, BaseBranch: binding.Branch, Branch: r.Branch(), ExpectedBase: r.ExpectedRevision, CommitTime: h.now(), Source: &r})
 	if err != nil {
-		return nil, err
+		return nil, h.sourceFailure(ctx, project, r, "git_branch", err)
 	}
 	if branch.Base != r.ExpectedRevision || branch.Branch != r.Branch() || branch.SourceRepositoryDID != binding.RepositoryDID || branch.Head == "" {
-		return nil, problem(502, "Source branch identity was not confirmed")
+		return nil, h.sourceFailure(ctx, project, r, "git_branch", problem(502, "Source branch identity was not confirmed"))
 	}
 	proposal := tangled.PatchProposal{ActorDID: binding.ActorDID, RepositoryDID: binding.RepositoryDID, SourceRepositoryDID: binding.RepositoryDID, Base: branch.Base, Head: branch.Head, SourceBranch: branch.Branch, TargetBranch: binding.Branch, Title: r.ProposalTitle(), Body: "Explicit authored guideline " + r.Action + ". Source bytes are preserved.\n\nMyContextProtocol operation: " + r.OperationID}
 	ref, err := h.cfg.Tangled.CreateProposal(ctx, proposal)
 	if err != nil {
-		return nil, err
+		return nil, h.sourceFailure(ctx, project, r, "proposal", err)
 	}
 	if ref.TicketURI == "" || ref.PatchURI == "" {
-		return nil, problem(502, "Source proposal references were not confirmed")
+		return nil, h.sourceFailure(ctx, project, r, "proposal", problem(502, "Source proposal references were not confirmed"))
 	}
 	if err = tangled.AttestProposal(ctx, attestor, binding.ActorDID, ref); err != nil {
-		return nil, err
+		return nil, h.sourceFailure(ctx, project, r, "attestation", err)
 	}
 	receipt := map[string]any{"operation_id": r.OperationID, "provider": "tangled", "status": "proposed", "ticket_uri": ref.TicketURI, "patch_uri": ref.PatchURI, "branch": branch.Branch, "head_revision": branch.Head, "expected_revision": branch.Base, "source_path": r.Path, "action": r.Action}
 	if r.Source != nil {
 		receipt["source_checksum"] = sourceproposal.Checksum([]byte(*r.Source))
 	}
 	if err = sourceproposal.Complete(ctx, h.cfg.DB, project, r, receipt); err != nil {
-		return nil, err
+		return nil, h.sourceFailure(ctx, project, r, "persist", err)
 	}
 	return receipt, nil
 }
