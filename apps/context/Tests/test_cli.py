@@ -101,7 +101,7 @@ class CLITests(unittest.TestCase):
                     args = operation["name"].split()
                     required_ids = {}
                     for field, (flag, value) in identifiers.items():
-                        if field in params.get("required", []):
+                        if field in operation.get("parameters", []):
                             args += [flag, value]
                             required_ids[field] = value
                     if method == "POST":
