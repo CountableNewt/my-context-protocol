@@ -120,6 +120,14 @@ actor, Bobbin origin, audience and method; redirects never receive the credentia
 Required Bobbin method grants include `org.tangled.temp.git`
 `getBranch`, `listCommits`, `getTree`, `getEntry`, `getBlob`, and `getArchive`.
 
+Repository DID `tangled_knot` services can declare a bare knot origin or a
+normalized `/repo/<record-key>` locator. The locator identifies the verified knot;
+it is not the Git clone path. Native procedures use that origin's `/xrpc` routes,
+and Smart HTTP uses `/<repository DID>` on the same origin. General operator
+service-origin validation still rejects paths, queries, fragments and credentials.
+Do not append Git endpoints to the DID locator or derive authorization from a
+display handle or repository name.
+
 `CreateProposal` creates an open `org.tangled.track.ticket` on the repository's
 knot and calls `org.tangled.review.submitPatch` with existing base/head object
 IDs and source repository identity. Callers must first finish the real Git write
