@@ -191,6 +191,13 @@ func recordError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var public interface {
+		HTTPStatus() int
+		HTTPPayload() any
+	}
+	if errors.As(err, &public) {
+		return err
+	}
 	if errors.Is(err, ataccount.ErrBusy) {
 		return apiError{409, "Linked ATProto session is busy; inspect the operation receipt before retrying"}
 	}

@@ -9,6 +9,22 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 )
 
+type stagedProviderError struct{ cause error }
+
+func (e *stagedProviderError) Error() string    { return "Inspect the source operation" }
+func (e *stagedProviderError) Unwrap() error    { return e.cause }
+func (e *stagedProviderError) HTTPStatus() int  { return 409 }
+func (e *stagedProviderError) HTTPPayload() any { return map[string]any{"phase": "git_branch"} }
+
+func TestRecordErrorPreservesSafeOperationDiagnostics(t *testing.T) {
+	for _, cause := range []error{ataccount.ErrBusy, ataccount.ErrReconnect} {
+		original := &stagedProviderError{cause: cause}
+		if got := recordError(original); got != original {
+			t.Fatalf("operation diagnostics were replaced: %v", got)
+		}
+	}
+}
+
 func TestLinkedProviderErrorsRemainActionableWithoutDisclosingCredentials(t *testing.T) {
 	for _, test := range []struct {
 		cause   error
