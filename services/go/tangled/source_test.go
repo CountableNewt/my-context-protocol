@@ -48,7 +48,7 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			change.Branch = request.Branch()
 			pushes := 0
 			var entryMints atomic.Int32
-			c := clientFor(t, func(req *http.Request) (*http.Response, error) {
+			c := clientForEndpoint(t, "https://knot.example/repo/6fsyucgyitqeptzh2l665dyqwy", func(req *http.Request) (*http.Response, error) {
 				if req.URL.Host == "bobbin.example" {
 					expectedAuthorization := "Bearer bobbin-jwt"
 					if strings.HasSuffix(req.URL.Path, "/org.tangled.temp.git.getEntry") {
@@ -94,7 +94,7 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 					b, _ := json.Marshal(value)
 					return response(200, b), nil
 				}
-				if req.URL.Host != "knot.example" || req.Header.Get("Authorization") != "Bearer push-jwt" {
+				if req.URL.Host != "knot.example" || req.Header.Get("Authorization") != "Bearer push-jwt" || (req.URL.Path != "/"+repoDID+"/info/refs" && req.URL.Path != "/"+repoDID+"/git-receive-pack") {
 					t.Fatal("unexpected Git destination")
 				}
 				if strings.HasSuffix(req.URL.Path, "info/refs") {

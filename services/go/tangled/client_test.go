@@ -25,9 +25,12 @@ type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func clientFor(t *testing.T, f transportFunc) Client {
+	return clientForEndpoint(t, "https://knot.example", f)
+}
+func clientForEndpoint(t *testing.T, endpoint string, f transportFunc) Client {
 	t.Helper()
 	dir := identity.NewMockDirectory()
-	dir.Insert(identity.Identity{DID: syntax.DID(repoDID), Handle: syntax.HandleInvalid, Services: map[string]identity.ServiceEndpoint{"tangled_knot": {Type: "TangledKnot", URL: "https://knot.example"}}})
+	dir.Insert(identity.Identity{DID: syntax.DID(repoDID), Handle: syntax.HandleInvalid, Services: map[string]identity.ServiceEndpoint{"tangled_knot": {Type: "TangledKnot", URL: endpoint}}})
 	return Client{Directory: dir, HTTP: &http.Client{Transport: f}, TempDir: t.TempDir()}
 }
 func response(status int, data []byte) *http.Response {
@@ -128,7 +131,7 @@ func TestSnapshotRejectsOversizeAndTraversal(t *testing.T) {
 	}
 }
 func TestRepositoryResolutionRejectsUnsafeDIDService(t *testing.T) {
-	for _, endpoint := range []string{"http://knot.example", "https://127.0.0.1", "https://10.0.0.1", "https://localhost", "https://knot.internal", "https://knot.example:8443", "https://user:pass@knot.example", "https://knot.example/path", "https://knot.example?x=y"} {
+	for _, endpoint := range []string{"http://knot.example", "https://127.0.0.1", "https://10.0.0.1", "https://localhost", "https://knot.internal", "https://knot.example:8443", "https://user:pass@knot.example", "https://knot.example/path", "https://knot.example?x=y", "https://knot.example?", "https://knot.example/repo", "https://knot.example/repo/", "https://knot.example/repo/.", "https://knot.example/repo/..", "https://knot.example/repo/id/", "https://knot.example/repo/id/../other", "https://knot.example/repo/%2e%2e", "https://knot.example/repo/id?x=y", "https://knot.example/repo/id#fragment", "https://knot.example//repo/id", "https://knot.example/%72epo/id", "https://knot.example/repo/id%2fother"} {
 		t.Run(endpoint, func(t *testing.T) {
 			c := clientFor(t, func(*http.Request) (*http.Response, error) {
 				t.Fatal("unsafe service reached network")

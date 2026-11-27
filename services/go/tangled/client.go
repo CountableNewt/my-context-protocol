@@ -33,7 +33,10 @@ var oidPattern = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$`)
 // Repository identifies Git storage by its native repository DID. Mutable account
 // handles and repository names are never used as authoritative knot locations.
 type Repository struct {
-	DID     syntax.DID
+	DID syntax.DID
+	// KnotURL is the verified origin, not the repository's DID service locator.
+	// Scoped /repo/<rkey> locators select this origin; Git uses /<repository DID>
+	// and native procedures use /xrpc on the same verified knot.
 	KnotURL string
 }
 
@@ -104,6 +107,27 @@ func validateURL(raw string, origin bool) (*url.URL, error) {
 	}
 	return u, nil
 }
+
+// Repository DID documents now identify a knot with /repo/<record-key> locators.
+// This is not the smart-HTTP clone path. Accept only that normalized locator or
+// the legacy bare origin, keeping the general origin-only validator unchanged.
+func validateRepositoryURL(raw string) (*url.URL, error) {
+	u, err := validateURL(raw, false)
+	if err != nil || u.RawQuery != "" || u.ForceQuery || u.RawPath != "" {
+		return nil, ErrInvalidRepository
+	}
+	if u.Path != "" && u.Path != "/" {
+		parts := strings.Split(u.Path, "/")
+		if len(parts) != 3 || parts[0] != "" || parts[1] != "repo" {
+			return nil, ErrInvalidRepository
+		}
+		if _, err := syntax.ParseRecordKey(parts[2]); err != nil {
+			return nil, ErrInvalidRepository
+		}
+	}
+	u.Path = ""
+	return u, nil
+}
 func (c Client) ResolveRepository(ctx context.Context, rawDID string) (Repository, error) {
 	did, err := syntax.ParseDID(rawDID)
 	if err != nil {
@@ -125,7 +149,7 @@ func (c Client) ResolveRepository(ctx context.Context, rawDID string) (Repositor
 	if service.Type != "TangledKnot" {
 		return Repository{}, ErrInvalidRepository
 	}
-	endpoint, err := validateURL(service.URL, true)
+	endpoint, err := validateRepositoryURL(service.URL)
 	if err != nil {
 		return Repository{}, err
 	}

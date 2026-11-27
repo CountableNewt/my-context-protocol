@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -75,7 +74,10 @@ func (c Client) WriteMetadataBranch(ctx context.Context, change MetadataChange) 
 	if err != nil {
 		return MetadataBranch{}, err
 	}
-	u, _ := url.Parse(repo.KnotURL)
+	u, err := validateURL(repo.KnotURL, true)
+	if err != nil {
+		return MetadataBranch{}, err
+	}
 	u.Path = "/" + repo.DID.String()
 	ep, err := transport.NewEndpoint(u.String())
 	if err != nil {
@@ -128,7 +130,10 @@ func (c Client) WriteMetadataBranch(ctx context.Context, change MetadataChange) 
 }
 
 func (c Client) pushMetadataBranch(ctx context.Context, change MetadataChange, repo Repository, store *memory.Storage, base, head plumbing.Hash, objects []plumbing.Hash) (MetadataBranch, error) {
-	u, _ := url.Parse(repo.KnotURL)
+	u, err := validateURL(repo.KnotURL, true)
+	if err != nil {
+		return MetadataBranch{}, err
+	}
 	u.Path = "/" + repo.DID.String()
 	ep, err := transport.NewEndpoint(u.String())
 	if err != nil {
