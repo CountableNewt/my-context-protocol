@@ -38,7 +38,14 @@ func (c Client) WriteAuthenticatedMetadataBranch(ctx context.Context, change Met
 	if len(change.ExpectedBase) != 40 || !oidPattern.MatchString(change.ExpectedBase) {
 		return MetadataBranch{}, ErrInvalidRevision
 	}
-	if _, err := skillpolicy.MergeSidecar(nil, change.Document, change.Exposure); err != nil {
+	if change.Source != nil {
+		if err := change.Source.Validate(); err != nil {
+			return MetadataBranch{}, err
+		}
+		if change.Source.ExpectedRevision != change.ExpectedBase {
+			return MetadataBranch{}, ErrInvalidRevision
+		}
+	} else if _, err := skillpolicy.MergeSidecar(nil, change.Document, change.Exposure); err != nil {
 		return MetadataBranch{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
@@ -71,6 +78,9 @@ func (c Client) WriteAuthenticatedMetadataBranch(ctx context.Context, change Met
 	root, err := c.authenticatedTree(ctx, change, "", plumbing.NewHash(commits.Commits[0].Tree), store)
 	if err != nil {
 		return MetadataBranch{}, err
+	}
+	if change.Source != nil {
+		return c.writeAuthenticatedSource(ctx, change, store, root)
 	}
 	var policy []object.TreeEntry
 	for _, entry := range root {
