@@ -40,6 +40,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            },
+            "slug": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
             }
           },
           "required": [

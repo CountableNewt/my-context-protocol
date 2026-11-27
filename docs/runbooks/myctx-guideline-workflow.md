@@ -1,0 +1,93 @@
+# CLI guideline workflow rollout
+
+The CLI supports owner feedback reporting and triage, explicit tenant resolve/read/
+feedback/usage operations, authored-source reads and review proposals, and project
+lifecycle management. See `apps/context/README.md` for commands and payloads.
+
+## Schema and deployment order
+
+This change adds three explicit application migrations:
+
+- `017_guideline_source_proposals`: private source operation receipts.
+- `018_feedback_triage`: private feedback status, revision and resolution links.
+- `019_project_lifecycle`: explicit user archive markers and recoverable deletion
+  tombstones. Legacy payment-era `suspended_at` values do not disable projects.
+
+Use the existing environment-specific migration command against a verified backup
+before deploying services that query the new tables:
+
+```sh
+# Inject the selected environment's TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.
+cd services/go
+go run ./cmd/migrate
+```
+
+Do not use `--initialize` or `--adopt-legacy` for an already migrated application.
+Services do not apply migrations at startup. Ordinary previews must use isolated
+preview data and credentials. The migration registry and snapshot exporter include
+the new private tables; restoring a current snapshot preserves workflow receipts,
+triage and lifecycle markers.
+
+Deploy the backend, generated XRPC contracts and CLI together. Existing OAuth
+profiles may need a fresh `myctx auth login --provider atproto ...` to grant the
+new account operation scopes. Tenant operations require the actual tenant origin
+and a separately supplied tenant API key or method-bound service token. They never
+reuse account cookies or OAuth credentials.
+
+## End-to-end acceptance
+
+1. Read exact served instructions and their version with `myctx tenant get-skill`.
+2. Record user evidence with `myctx feedback report` or `myctx tenant feedback`.
+3. Retrieve and acknowledge the item through `feedback list/get/update`. Use its
+   current numeric revision to prevent overwriting concurrent triage.
+4. Read the exact authored file and branch revision with `skills source`.
+5. Submit the whole edited source with `skills propose-source`, retaining the
+   original revision/checksum and a stable operation UUID. Create and delete are
+   explicit actions too; metadata-only writeback remains separate.
+6. Review and merge the returned GitHub draft PR or Tangled proposal using the
+   forge's review workflow. Proposal creation does not imply merge or deployment.
+7. Sync with a sufficiently long timeout, inspect release validation, activate the
+   ready release, and retrieve the corrected tenant-served instructions.
+8. Resolve feedback against the active validated corrected skill version. For
+   removal, use `resolution_kind=removed` and the validated active release where
+   that ready skill is absent. The server checks release evidence and lifecycle
+   state; the operator still verifies the actual served content before closing.
+9. Report subsequent actual usage only when telemetry is enabled.
+
+In-place compiled body edits remain available for private legacy projects and
+create a distinct edit version while preserving authored-source provenance.
+Canonical published projects require source proposals because their instructions
+are reconstructed from authored Git content. Pending/unavailable validation is
+incomplete, never affirmative validation.
+
+## Recovery and lifecycle semantics
+
+Completed source operations replay their saved receipt. An uncertain started
+operation never automatically creates another branch or proposal. Inspect
+`skills proposals` and the deterministic branch before manual recovery; retain the
+operation UUID and original request. A new UUID is a new operation, not a retry.
+
+Archive disables serving until restore. Delete is explicitly recoverable, hides
+the project from the ordinary list, and revokes credentials. List with
+`--query include_deleted=true` to find deleted projects. Restore does not reactivate
+revoked keys or tokens. Neither command promises recall of replicated public data.
+
+Repository disconnect retains releases but removes connection credentials and
+connection-scoped assignments/overrides. Slug changes preserve the tenant routing
+identity. Custom-domain removal checks the Vercel project association, detaches
+its route, and clears verification; it does not delete the registration or DNS.
+
+Domain and lifecycle mutations share repository/sync leases. An in-progress
+operation produces a conflict; retry after inspecting its outcome. REST targeted
+logout is rejected before it can revoke the wrong cookie session. GitHub App
+installation requires the supported REST browser session; ATProto-only profiles
+receive an explicit actionable error.
+
+## Validation boundaries
+
+Automated regression tests cover CLI transport/credential isolation, tenant served
+content after edits, feedback triage and verified resolution, source byte/hash
+integrity and idempotent receipts, lifecycle authorization, provider failures,
+schema upgrades and current-schema snapshots. Browser-dependent live account and
+forge acceptance must use Chrome and an actual tenant host. Local tests do not
+claim production schema application, deployment, or external proposal acceptance.

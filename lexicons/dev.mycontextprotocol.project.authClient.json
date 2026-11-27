@@ -16,7 +16,11 @@
             "dev.mycontextprotocol.project.createProject",
             "dev.mycontextprotocol.project.getProject",
             "dev.mycontextprotocol.project.updateProject",
-            "dev.mycontextprotocol.project.setActive"
+            "dev.mycontextprotocol.project.setActive",
+            "dev.mycontextprotocol.project.archiveProject",
+            "dev.mycontextprotocol.project.restoreProject",
+            "dev.mycontextprotocol.project.deleteProject",
+            "dev.mycontextprotocol.project.setSlug"
           ]
         }
       ]

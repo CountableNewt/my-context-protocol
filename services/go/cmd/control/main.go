@@ -101,6 +101,8 @@ func main() {
 	}
 	cfg.ConnectRepository = github.ConnectRepository
 	cfg.Writeback = github.Writeback
+	cfg.ProposeSource = github.ProposeSource
+	cfg.ReadSource = github.ReadSource
 	var sync *syncservice.Service
 	var hub *providerhub.Hub
 	syncConfig := syncservice.Config{Store: syncservice.SQLStore{DB: appDB}, DecryptToken: cipher.Decrypt, InstallationToken: github.InstallationToken, WorkTimeout: 70 * time.Second}
@@ -110,12 +112,14 @@ func main() {
 				return nil, errors.New("sync is not configured")
 			}
 			return sync.SyncProject(ctx, pid)
-		})
+		}, providerhub.SourceHandlers{Propose: github.ProposeSource, Read: github.ReadSource})
 		if err != nil {
 			log.Fatal(err)
 		}
 		cfg.ConnectRepository = hub.ConnectRepository
 		cfg.Writeback = hub.Writeback
+		cfg.ProposeSource = hub.ProposeSource
+		cfg.ReadSource = hub.ReadSource
 		cfg.ListTangledRepositories = hub.ListRepositories
 		cfg.ResolveOwnerHandle = platform.Accounts.ResolveHandle
 		cfg.ExtraMaintenance = func(ctx context.Context) (map[string]any, error) {

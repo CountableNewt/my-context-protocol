@@ -60,6 +60,12 @@
             "schema_json": {
               "type": "string"
             },
+            "expected_version": {
+              "type": "string"
+            },
+            "expected_source_checksum": {
+              "type": "string"
+            },
             "replace_schema": {
               "type": "boolean"
             },

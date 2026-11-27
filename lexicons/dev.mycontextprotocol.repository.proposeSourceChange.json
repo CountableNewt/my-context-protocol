@@ -1,0 +1,79 @@
+{
+  "lexicon": 1,
+  "id": "dev.mycontextprotocol.repository.proposeSourceChange",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "control operation /projects/{project_id}/source-proposals. Authorization and resource ownership are required.",
+      "errors": [
+        {
+          "name": "InvalidRequest"
+        },
+        {
+          "name": "AuthenticationRequired"
+        },
+        {
+          "name": "Forbidden"
+        },
+        {
+          "name": "NotFound"
+        },
+        {
+          "name": "Conflict"
+        },
+        {
+          "name": "RateLimitExceeded"
+        },
+        {
+          "name": "ServiceUnavailable"
+        }
+      ],
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project_id": {
+              "type": "string"
+            },
+            "operation_id": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "expected_revision": {
+              "type": "string"
+            },
+            "expected_checksum": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "operation_id",
+            "action",
+            "path",
+            "expected_revision"
+          ]
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#sourceProposal"
+        }
+      }
+    }
+  }
+}

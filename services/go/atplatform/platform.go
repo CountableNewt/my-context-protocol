@@ -106,12 +106,16 @@ func (p *Platform) withRecords(ctx context.Context, account string, apply func(c
 	return p.Accounts.WithRecords(ctx, account, apply)
 }
 
-func (p *Platform) Repositories(connect func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error), writeback func(context.Context, string, string, string, string) (map[string]any, error), sync func(context.Context, string) (map[string]any, error)) (*providerhub.Hub, error) {
+func (p *Platform) Repositories(connect func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error), writeback func(context.Context, string, string, string, string) (map[string]any, error), sync func(context.Context, string) (map[string]any, error), sourceHandlers ...providerhub.SourceHandlers) (*providerhub.Hub, error) {
 	var client providerhub.TangledAPI
 	if p.Tangled != nil {
 		client = *p.Tangled
 	}
-	return providerhub.New(providerhub.Config{DB: p.DB, ResolveOwnerHandle: p.Accounts.ResolveHandle, Tangled: client, GitHubConnect: connect, GitHubWriteback: writeback, Sync: sync, Identity: func(ctx context.Context, account string) (string, error) {
+	source := providerhub.SourceHandlers{}
+	if len(sourceHandlers) > 0 {
+		source = sourceHandlers[0]
+	}
+	return providerhub.New(providerhub.Config{GitHubSource: source.Propose, GitHubReadSource: source.Read, DB: p.DB, ResolveOwnerHandle: p.Accounts.ResolveHandle, Tangled: client, GitHubConnect: connect, GitHubWriteback: writeback, Sync: sync, Identity: func(ctx context.Context, account string) (string, error) {
 		linked, err := p.Accounts.Identities.ATProtoIdentity(ctx, account)
 		if err != nil {
 			return "", err
