@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/skillpolicy"
+	"github.com/CountableNewt/my-context-protocol/services/go/sourceproposal"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
@@ -36,6 +37,7 @@ type MetadataChange struct {
 	CommitTime time.Time
 	Document   map[string]any
 	Exposure   string
+	Source     *sourceproposal.Request
 }
 type MetadataBranch struct{ Base, Head, Branch, SourceRepositoryDID string }
 

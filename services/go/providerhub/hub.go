@@ -50,6 +50,8 @@ type Config struct {
 	Attestor           func(context.Context, string) (tangled.Attestor, error)
 	GitHubConnect      func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
 	GitHubWriteback    func(context.Context, string, string, string, string) (map[string]any, error)
+	GitHubSource       func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
+	GitHubReadSource   func(context.Context, string, string, string, string) (map[string]any, error)
 	Sync               func(context.Context, string) (map[string]any, error)
 	Now                func() time.Time
 }
