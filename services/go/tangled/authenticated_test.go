@@ -5,11 +5,63 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
 )
+
+func TestReadBatchReusesOnlyItsScopedAuthorizationAndNeverFollowsRedirect(t *testing.T) {
+	mints, requests := 0, 0
+	c := authenticatedClient(t, func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.URL.Host != "bobbin.example" || r.URL.Path != "/xrpc/org.tangled.temp.git.getEntry" || r.Header.Get("Authorization") != "Bearer batch-jwt" {
+			t.Fatal("batch credential escaped its method or origin")
+		}
+		if r.URL.Query().Get("repo") != repoDID || r.URL.Query().Get("ref") != strings.Repeat("a", 40) {
+			t.Fatal("batch request lost pinned repository identity")
+		}
+		out := response(http.StatusFound, nil)
+		out.Header.Set("Location", "https://evil.example/xrpc/org.tangled.temp.git.getEntry")
+		return out, nil
+	})
+	c.Tokens = tokenFunc(func(_ context.Context, actor, audience, method string) (string, error) {
+		mints++
+		if mints != 1 || actor != actorDID || audience != bobbinDID || method != "org.tangled.temp.git.getEntry" {
+			t.Fatal("read batch minted a different actor/audience/method credential")
+		}
+		return "batch-jwt", nil
+	})
+	authorization, err := c.authorizeRead(context.Background(), actorDID, "org.tangled.temp.git.getEntry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := url.Values{"repo": {repoDID}, "ref": {strings.Repeat("a", 40)}, "path": {"SKILL.md"}}
+	for range 2 {
+		resp, err := c.authorizedServiceRequest(context.Background(), authorization, params)
+		if err != nil || resp.StatusCode != http.StatusFound {
+			t.Fatal("redirect should be returned without following it", err)
+		}
+		resp.Body.Close()
+	}
+	for _, field := range []string{"origin", "audience"} {
+		other := c
+		service := *c.ReadService
+		other.ReadService = &service
+		if field == "origin" {
+			service.Origin = "https://other.example"
+		} else {
+			service.DID = "did:web:other.example"
+		}
+		if _, err := other.authorizedServiceRequest(context.Background(), authorization, params); err == nil {
+			t.Fatal("reused authorization after changing its " + field)
+		}
+	}
+	if mints != 1 || requests != 2 {
+		t.Fatalf("unexpected mint/request counts %d/%d", mints, requests)
+	}
+}
 
 const actorDID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
 const bobbinDID = "did:web:api.tangled.example"

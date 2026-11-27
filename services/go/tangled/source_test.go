@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/sourceproposal"
@@ -46,9 +47,14 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			change.Source = &request
 			change.Branch = request.Branch()
 			pushes := 0
+			var entryMints atomic.Int32
 			c := clientFor(t, func(req *http.Request) (*http.Response, error) {
 				if req.URL.Host == "bobbin.example" {
-					if req.Header.Get("Authorization") != "Bearer bobbin-jwt" {
+					expectedAuthorization := "Bearer bobbin-jwt"
+					if strings.HasSuffix(req.URL.Path, "/org.tangled.temp.git.getEntry") {
+						expectedAuthorization = "Bearer entry-batch-jwt"
+					}
+					if req.Header.Get("Authorization") != expectedAuthorization {
 						t.Fatal("private source lost authorization")
 					}
 					var value any
@@ -151,6 +157,12 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 					t.Fatal("wrong actor")
 				}
 				if audience == bobbinDID {
+					if method == "org.tangled.temp.git.getEntry" {
+						if entryMints.Add(1) > 1 {
+							return "", fmt.Errorf("getEntry token minted per file instead of per directory")
+						}
+						return "entry-batch-jwt", nil
+					}
 					return "bobbin-jwt", nil
 				}
 				return "push-jwt", nil
@@ -158,6 +170,9 @@ func TestAuthenticatedSourceChangePreservesUnrelatedObjects(t *testing.T) {
 			result, err := c.WriteAuthenticatedSourceBranch(context.Background(), change)
 			if err != nil || pushes != 1 || result.Base != base.String() {
 				t.Fatal(result, pushes, err)
+			}
+			if entryMints.Load() != 1 {
+				t.Fatalf("getEntry batch mints = %d, want 1", entryMints.Load())
 			}
 		})
 	}

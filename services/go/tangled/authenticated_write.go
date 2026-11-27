@@ -156,6 +156,16 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 		}
 		seen[entry.Name] = true
 	}
+	const entryMethod = "org.tangled.temp.git.getEntry"
+	var authorization serviceReadAuthorization
+	if len(tree.Entries) > 0 {
+		// One reusable, method-bound service JWT covers this read-only batch.
+		// Minting one per parallel entry races the same durable OAuth lease.
+		authorization, err = c.authorizeRead(ctx, change.ActorDID, entryMethod)
+		if err != nil {
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	entries := make([]object.TreeEntry, len(tree.Entries))
@@ -178,8 +188,7 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 			if path != "" {
 				entryPath = path + "/" + name
 			}
-			const entryMethod = "org.tangled.temp.git.getEntry"
-			response, err := c.serviceRequest(ctx, change.ActorDID, entryMethod, url.Values{"repo": {change.RepositoryDID}, "ref": {change.ExpectedBase}, "path": {entryPath}})
+			response, err := c.authorizedServiceRequest(ctx, authorization, url.Values{"repo": {change.RepositoryDID}, "ref": {change.ExpectedBase}, "path": {entryPath}})
 			if err != nil {
 				fail(err)
 				return

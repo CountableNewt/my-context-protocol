@@ -26,38 +26,74 @@ type ServiceTokens interface {
 // archives to its configured mirror; only this exact verified origin is accepted.
 type ReadService struct{ Origin, DID, ArchiveMirrorOrigin string }
 
-func (c Client) serviceRequest(ctx context.Context, actor, method string, params url.Values) (*http.Response, error) {
+// serviceReadAuthorization is minted internally for one actor, service and
+// method. Read-only Bobbin requests may reuse it until the short JWT expires;
+// they must not each contend for the actor's rotating OAuth session lease.
+type serviceReadAuthorization struct {
+	actor, audience, method, origin, token string
+}
+
+func (c Client) authorizeRead(ctx context.Context, actor, method string) (serviceReadAuthorization, error) {
+	var authorization serviceReadAuthorization
 	if c.ReadService == nil || c.Tokens == nil {
-		return nil, errors.New("authenticated Tangled read service is not configured")
+		return authorization, errors.New("authenticated Tangled read service is not configured")
 	}
 	if _, err := syntax.ParseDID(actor); err != nil {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
+	}
+	if _, err := syntax.ParseNSID(method); err != nil {
+		return authorization, ErrInvalidRepository
 	}
 	audience := strings.Split(c.ReadService.DID, "#")
 	if len(audience) > 2 || len(audience) == 2 && (audience[1] == "" || strings.ContainsAny(audience[1], "/? \t\r\n")) {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
 	}
 	if _, err := syntax.ParseDID(audience[0]); err != nil {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
 	}
 	u, err := validateURL(c.ReadService.Origin, true)
 	if err != nil {
-		return nil, err
+		return authorization, err
 	}
-	u.Path = "/xrpc/" + method
-	u.RawQuery = params.Encode()
 	token, err := c.Tokens.Token(ctx, actor, c.ReadService.DID, method)
+	if err != nil {
+		return authorization, err
+	}
+	if token == "" || strings.ContainsAny(token, "\r\n ") {
+		return authorization, errors.New("invalid Tangled service authorization")
+	}
+	return serviceReadAuthorization{actor: actor, audience: c.ReadService.DID, method: method, origin: u.Scheme + "://" + u.Host, token: token}, nil
+}
+
+func (c Client) serviceRequest(ctx context.Context, actor, method string, params url.Values) (*http.Response, error) {
+	authorization, err := c.authorizeRead(ctx, actor, method)
 	if err != nil {
 		return nil, err
 	}
-	if token == "" || strings.ContainsAny(token, "\r\n ") {
-		return nil, errors.New("invalid Tangled service authorization")
+	return c.authorizedServiceRequest(ctx, authorization, params)
+}
+
+func (c Client) authorizedServiceRequest(ctx context.Context, authorization serviceReadAuthorization, params url.Values) (*http.Response, error) {
+	if c.ReadService == nil || c.ReadService.DID != authorization.audience {
+		return nil, errors.New("Tangled read authorization audience changed")
 	}
+	if _, err := syntax.ParseDID(authorization.actor); err != nil {
+		return nil, ErrInvalidRepository
+	}
+	if _, err := syntax.ParseNSID(authorization.method); err != nil {
+		return nil, ErrInvalidRepository
+	}
+	u, err := validateURL(c.ReadService.Origin, true)
+	if err != nil || u.Scheme+"://"+u.Host != authorization.origin {
+		return nil, errors.New("Tangled read authorization origin changed")
+	}
+	u.Path = "/xrpc/" + authorization.method
+	u.RawQuery = params.Encode()
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Authorization", "Bearer "+authorization.token)
 	r.Header.Set("User-Agent", "MyContextProtocol/tangled")
 	client := c.httpClient()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
