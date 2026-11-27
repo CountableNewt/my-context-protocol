@@ -264,6 +264,50 @@ func (s *Service) Set(ctx context.Context, id, raw string) (map[string]any, erro
 	}
 	return s.Get(ctx, id)
 }
+
+// Remove detaches only this project's custom hostname. It never removes team
+// ownership, registrations, or DNS records. A missing provider association is a
+// safe retry after a completed detach whose local update did not finish.
+func (s *Service) Remove(ctx context.Context, id string) (map[string]any, error) {
+	p, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if p.host == "" {
+		return s.Get(ctx, id)
+	}
+	if _, err = s.hostname(p.host); err != nil {
+		return nil, err
+	}
+	var current domain
+	err = s.call(ctx, "GET", s.path(p.host), nil, &current)
+	if err == nil {
+		if current.Name != p.host || current.ProjectID != s.config.ProjectID {
+			return nil, &Error{409, "Domain association is not owned by this Vercel project"}
+		}
+		if err = s.call(ctx, "DELETE", s.path(p.host), nil, nil); err != nil && !isMissing(err) {
+			return nil, err
+		}
+	} else if !isMissing(err) {
+		return nil, err
+	}
+	// Use the supplied application database so canonical publication and local
+	// projection updates retain the same mutation boundary as domain assignment.
+	result, err := s.db.Execute(ctx, turso.Statement{SQL: "UPDATE projects SET custom_domain=NULL,custom_domain_verification_token=NULL,custom_domain_verified_at=NULL WHERE id=? AND custom_domain=? AND custom_domain_verification_token IS ?", Args: []turso.Value{turso.Text(id), turso.Text(p.host), nullable(p.token)}})
+	if err != nil {
+		return nil, err
+	}
+	if result.AffectedRowCount != 1 {
+		return nil, &Error{409, "Domain changed while removal was in progress"}
+	}
+	return s.Get(ctx, id)
+}
+
+func isMissing(err error) bool {
+	var status *Error
+	return errors.As(err, &status) && status.Status == 404
+}
+
 func (s *Service) txt(ctx context.Context, name, token string) bool {
 	records, e := s.resolver.LookupTXT(ctx, name)
 	if e != nil {
