@@ -25,6 +25,10 @@ func TestSourceProposalDispatchAndReceipt(t *testing.T) {
 			}
 		}
 	}
+	// Old billing suspension timestamps must not gate full-feature accounts.
+	if _, err := db.Execute(context.Background(), statement("UPDATE projects SET suspended_at=1 WHERE id='project'")); err != nil {
+		t.Fatal(err)
+	}
 	source := "---\nname: Guide\n---\nChanged\n"
 	request := sourceproposal.Request{OperationID: "11111111-1111-4111-8111-111111111111", Action: "update", Path: "SKILL.md", ExpectedRevision: fake.head, ExpectedChecksum: sourceproposal.Checksum([]byte("original")), Source: &source}
 	encoded, _ := json.Marshal(request)

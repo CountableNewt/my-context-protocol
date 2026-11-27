@@ -26,6 +26,10 @@ func TestAuthoredSourceProposalsPreserveExactBytesAndReplayReceipt(t *testing.T)
 					}
 				}
 			}
+			// Historical billing suspension is not an explicit project archive.
+			if _, err := db.Execute(context.Background(), sql("UPDATE projects SET suspended_at=1 WHERE id='project'")); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := db.Execute(context.Background(), sql(`INSERT INTO repo_connections(id,project_id,provider,repo_owner,repo_name,default_branch,auth_type) VALUES('conn','project','github','owner','repo','main','oauth')`)); err != nil {
 				t.Fatal(err)
 			}
