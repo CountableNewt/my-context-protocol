@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -393,7 +394,7 @@ func (s *Service) logs(r *http.Request, pid string) (any, int, error) {
 			return nil, 0, bad("Invalid offset")
 		}
 	}
-	rows, e := s.query(r.Context(), `SELECT l.id,l.project_id,l.release_id,l.timestamp,CASE WHEN l.client_id LIKE 'apikey:%' THEN COALESCE((SELECT COALESCE(NULLIF(TRIM(k.name),''),k.key_prefix) FROM api_keys k WHERE k.project_id=l.project_id AND k.id=SUBSTR(l.client_id,8)),'API key (removed)') ELSE l.client_id END AS client_id,l.method,l.latency_ms,CAST(l.status AS INTEGER) AS status,l.error_code,l.error_message FROM request_logs l WHERE l.project_id=? ORDER BY l.timestamp DESC,l.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
+	rows, e := s.query(r.Context(), `SELECT l.id,l.project_id,l.release_id,l.timestamp,CASE WHEN l.client_id LIKE 'apikey:%' THEN COALESCE((SELECT COALESCE(NULLIF(TRIM(k.name),''),k.key_prefix) FROM api_keys k WHERE k.project_id=l.project_id AND k.id=SUBSTR(l.client_id,8)),'API key (removed)') ELSE l.client_id END AS client_id,l.method,l.latency_ms,CAST(l.status AS INTEGER) AS status,l.error_code,l.error_message FROM `+requestlog.Relation+` l WHERE l.project_id=? ORDER BY l.timestamp DESC,l.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
 	for _, v := range rows {
 		v["timestamp"] = requiredDate(v["timestamp"])
 	}

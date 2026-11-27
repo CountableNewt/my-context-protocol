@@ -12,6 +12,7 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"github.com/CountableNewt/my-context-protocol/services/go/internal/sqlitetest"
 	"github.com/CountableNewt/my-context-protocol/services/go/migrations"
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"github.com/CountableNewt/my-context-protocol/services/go/security"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 )
@@ -28,7 +29,7 @@ const revisionDDL = "CREATE TABLE mcp_catalog_revisions(project_id TEXT PRIMARY 
 
 func fixture(t *testing.T) (*Service, *sqlitetest.DB) {
 	t.Helper()
-	db := sqlitetest.New(t, migrations.BaselineSQL+revisionDDL+LifecycleMigrationSQL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+revisionDDL+LifecycleMigrationSQL+requestlog.MigrationSQL)
 	s, e := New(db, identity.SQLStore{DB: db}, Config{FrontendOrigins: []string{"https://app.example.com"}, MCPBaseDomain: "mcp.example.com", MCPOAuthEnabled: true})
 	if e != nil {
 		t.Fatal(e)

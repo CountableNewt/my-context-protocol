@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 )
 
@@ -102,6 +103,9 @@ func (s *Service) runMaintenance(ctx context.Context) (row, error) {
 		{"failed_sync_releases", `UPDATE releases SET status='failed',error_summary='Sync lease expired' WHERE status='pending' AND id IN (SELECT release_id FROM sync_jobs WHERE status='running' AND lease_until<=? ORDER BY lease_until,id LIMIT ?)`, []any{leaseCutoff, limit}},
 		{"failed_sync_jobs", `UPDATE sync_jobs SET status='failed',error_code='lease_expired',updated_at=? WHERE id IN (SELECT id FROM sync_jobs WHERE status='running' AND lease_until<=? ORDER BY lease_until,id LIMIT ?)`, []any{now, leaseCutoff, limit}},
 		{"expired_sync_jobs", `DELETE FROM sync_jobs WHERE rowid IN (SELECT rowid FROM sync_jobs WHERE status IN ('ready','failed') AND updated_at<? ORDER BY updated_at,rowid LIMIT ?)`, []any{now - 30*86400, limit}},
+		// Private operational logs have a fixed retention independent of skill
+		// telemetry opt-in and public-record publication consent.
+		{"private_request_logs", `DELETE FROM private_request_logs WHERE rowid IN (SELECT rowid FROM private_request_logs WHERE timestamp<? ORDER BY timestamp,rowid LIMIT ?)`, []any{now - 30*86400, limit}},
 		// Consent may be disabled and a project may be inactive: neither condition
 		// exempts its old records from the configured retention cutoff.
 		{"skill_runtime_events", `DELETE FROM skill_runtime_events WHERE rowid IN (SELECT e.rowid FROM skill_runtime_events e WHERE e.created_at < ? - 86400 * MAX(1,COALESCE((SELECT s.telemetry_retention_days FROM project_runtime_settings s WHERE s.project_id=e.project_id),30)) ORDER BY e.created_at,e.rowid LIMIT ?)`, []any{now, limit}},
@@ -183,11 +187,11 @@ func (s *Service) refreshRecentRollup(ctx context.Context, now int64) (bool, boo
 	if cap > 100000 {
 		cap = 100000
 	}
-	countSQL := "SELECT COUNT(*) AS count FROM (SELECT 1 FROM request_logs WHERE timestamp>=? AND timestamp<=? LIMIT ?)"
+	countSQL := "SELECT COUNT(*) AS count FROM (SELECT 1 FROM " + requestlog.Relation + " WHERE timestamp>=? AND timestamp<=? LIMIT ?)"
 	results, e := s.db.Batch(ctx, []turso.Statement{
 		{SQL: countSQL, Args: values(start, now, cap+1), WantRows: true},
 		{SQL: "DELETE FROM admin_analytics_hourly WHERE hour_start>=? AND hour_start<=? AND ?>=(" + countSQL + ")", Args: values(start, now, cap, start, now, cap+1)},
-		{SQL: `INSERT INTO admin_analytics_hourly(id,hour_start,request_count,success_count,latency_sum_ms,latency_count,updated_at) SELECT upper(hex(randomblob(4))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(6))),CAST(l.timestamp/3600 AS INTEGER)*3600,COUNT(*),SUM(` + successful + `),COALESCE(SUM(l.latency_ms),0),COUNT(l.latency_ms),? FROM (SELECT timestamp,status,error_code,latency_ms FROM request_logs WHERE timestamp>=? AND timestamp<=? ORDER BY timestamp,id LIMIT ?) l WHERE ?>=(` + countSQL + `) GROUP BY CAST(l.timestamp/3600 AS INTEGER)`, Args: values(now, start, now, cap+1, cap, start, now, cap+1)},
+		{SQL: `INSERT INTO admin_analytics_hourly(id,hour_start,request_count,success_count,latency_sum_ms,latency_count,updated_at) SELECT upper(hex(randomblob(4))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(6))),CAST(l.timestamp/3600 AS INTEGER)*3600,COUNT(*),SUM(` + successful + `),COALESCE(SUM(l.latency_ms),0),COUNT(l.latency_ms),? FROM (SELECT timestamp,status,error_code,latency_ms FROM ` + requestlog.Relation + ` WHERE timestamp>=? AND timestamp<=? ORDER BY timestamp,id LIMIT ?) l WHERE ?>=(` + countSQL + `) GROUP BY CAST(l.timestamp/3600 AS INTEGER)`, Args: values(now, start, now, cap+1, cap, start, now, cap+1)},
 	})
 	if e != nil {
 		return false, false, e

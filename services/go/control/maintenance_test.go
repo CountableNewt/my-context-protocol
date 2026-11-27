@@ -206,10 +206,10 @@ func TestMaintenanceRollupRefreshKeepsHistoricAggregates(t *testing.T) {
 	now := s.now().Unix()
 	mustExec(t, s, "INSERT INTO admin_analytics_hourly(id,hour_start,request_count,success_count,latency_sum_ms,latency_count) VALUES('historic',?,7,6,700,7)", now-10*86400)
 	for _, v := range []struct {
-		id, code string
-		latency  int
-	}{{"one", "", 50}, {"two", "-32602", 150}} {
-		mustExec(t, s, "INSERT INTO request_logs(id,project_id,timestamp,method,status,error_code,latency_ms) VALUES(?,?,?,'tools/call','200',?,?)", v.id, projectID, now-10, optional(v.code), v.latency)
+		table, id, code string
+		latency         int
+	}{{"request_logs", "one", "", 50}, {"private_request_logs", "two", "-32602", 150}} {
+		mustExec(t, s, "INSERT INTO "+v.table+"(id,project_id,timestamp,method,status,error_code,latency_ms) VALUES(?,?,?,'tools/call','200',?,?)", v.id, projectID, now-10, optional(v.code), v.latency)
 	}
 	expectStatus(t, maintenanceCall(s, "GET", "Bearer "+cronSecret, ""), 200)
 	if tableCount(t, s, "admin_analytics_hourly") != 2 {
@@ -218,6 +218,31 @@ func TestMaintenanceRollupRefreshKeepsHistoricAggregates(t *testing.T) {
 	recent, e := s.one(context.Background(), "SELECT request_count,success_count,latency_sum_ms FROM admin_analytics_hourly WHERE id<>'historic'")
 	if e != nil || num(recent["request_count"]) != 2 || num(recent["success_count"]) != 1 || num(recent["latency_sum_ms"]) != 200 {
 		t.Fatal(recent, e)
+	}
+}
+
+func TestPrivateRequestLogRetentionIsBoundedAndIndependentOfPublicTelemetry(t *testing.T) {
+	s := canonicalMaintenanceFixture(t)
+	s.cfg.MaintenanceRows = 1
+	now := s.now().Unix()
+	mustExec(t, s, "INSERT OR IGNORE INTO domain_canonical_projects(project_id) VALUES(?)", projectID)
+	mustExec(t, s, "INSERT INTO project_runtime_settings(project_id,telemetry_enabled,telemetry_retention_days) VALUES(?,0,1)", projectID)
+	mustExec(t, s, "INSERT INTO request_logs(id,project_id,timestamp,method,status) VALUES('legacy-retained',?,?,'tools/list','200')", projectID, now-40*86400)
+	for _, entry := range []struct {
+		id  string
+		age int64
+	}{{"oldest", 32 * 86400}, {"old", 31 * 86400}, {"boundary", 30 * 86400}, {"recent", 2 * 86400}} {
+		mustExec(t, s, "INSERT INTO private_request_logs(id,project_id,timestamp,method,status) VALUES(?,?,?,'tools/list','200')", entry.id, projectID, now-entry.age)
+	}
+	for run, want := range []int{3, 2} {
+		result, err := s.runMaintenance(context.Background())
+		if err != nil || num(result["counts"].(row)["private_request_logs"]) != 1 || tableCount(t, s, "private_request_logs") != want {
+			t.Fatal("private retention failed or exceeded its bound", run, result, err)
+		}
+	}
+	remaining, err := s.query(context.Background(), "SELECT id FROM private_request_logs ORDER BY id")
+	if err != nil || len(remaining) != 2 || remaining[0]["id"] != "boundary" || remaining[1]["id"] != "recent" || tableCount(t, s, "request_logs") != 1 {
+		t.Fatal("private retention changed current logs or legacy history", remaining, err)
 	}
 }
 func TestMaintenanceCleanupTransactionRollsBackOnSchemaFailure(t *testing.T) {
