@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 	"github.com/CountableNewt/my-context-protocol/services/go/recordservice"
 )
@@ -189,6 +190,12 @@ func (s *Service) publication(r *http.Request, account, project string, parts []
 func recordError(err error) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, ataccount.ErrBusy) {
+		return apiError{409, "Linked ATProto session is busy; inspect the operation receipt before retrying"}
+	}
+	if errors.Is(err, ataccount.ErrReconnect) {
+		return apiError{409, "Renew the linked ATProto authorization before retrying this operation"}
 	}
 	if errors.Is(err, domainrecords.ErrAuditInvalid) {
 		return apiError{503, "Canonical records are missing or invalid; repair owner records and reconcile"}
