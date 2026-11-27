@@ -130,3 +130,22 @@ before new operation UUIDs were issued.
 Validation passed: full monorepo CI for the implementation, followed by complete
 backend format/vet/race/build checks after the provider corrections. Production
 was healthy with no temporary deployment-protection bypass remaining.
+
+## Private operational request logs
+
+Migration `020_private_request_logs` separates operational request metadata from
+optional public skill telemetry. Apply it explicitly before deploying the logging
+change. New API-key, OAuth and tenant XRPC request logs use private storage,
+including when runtime telemetry is off or public observation publication is
+pending. Owner logs and analytics combine those rows with existing history.
+
+Private logs never enter the ATProto record registry or a later telemetry
+publication review. Canonical hydration cannot prune them. Bounded maintenance
+expires new private rows after 30 days; existing historical rows retain their
+prior behavior. Request bodies, tool arguments and credentials are not logged.
+Successful persistence finishes before the response. A bounded persistence
+failure preserves the tool outcome, emits a safe runtime diagnostic and sets
+`X-Myctx-Request-Log: failed`, independently of public telemetry publication.
+
+The earlier period without stored request logs cannot be reconstructed from tool
+responses. Enabling public telemetry is not necessary to restore private logs.
