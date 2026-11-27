@@ -14,7 +14,17 @@ func TestGuidelineWorkflowUpgradePreservesExistingDataAndIsRepeatable(t *testing
 	db := sqlitetest.New(t, "")
 	ctx := context.Background()
 	all := appschema.Registry()
-	if err := migrations.Apply(ctx, db, migrations.Options{Initialize: true, Additions: all[:len(all)-3]}); err != nil {
+	workflowStart := -1
+	for index, migration := range all {
+		if migration.Version == "017_guideline_source_proposals" {
+			workflowStart = index
+			break
+		}
+	}
+	if workflowStart < 0 {
+		t.Fatal("workflow migration is missing")
+	}
+	if err := migrations.Apply(ctx, db, migrations.Options{Initialize: true, Additions: all[:workflowStart]}); err != nil {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{
