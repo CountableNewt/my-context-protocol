@@ -253,15 +253,19 @@ func (s *Service) releases(r *http.Request, p row, path []string) (any, int, err
 				if message == "" {
 					message = "Release failed; no structured validation report was stored."
 				}
-				return row{"is_valid": false, "errors": []row{{"path": "release", "message": message}}, "warnings": []any{}}, 200, nil
+				return row{"is_valid": false, "status": "failed", "errors": []row{{"path": "release", "message": message}}, "warnings": []any{}}, 200, nil
 			}
-			return row{"is_valid": true, "errors": []any{}, "warnings": []any{}}, 200, nil
+			status := "unavailable"
+			if member(str(release["status"]), "queued", "running", "syncing", "compiling", "publishing") {
+				status = "pending"
+			}
+			return row{"is_valid": false, "status": status, "errors": []any{}, "warnings": []any{}}, 200, nil
 		}
 		var report map[string]any
 		if json.Unmarshal([]byte(str(record["report_json"])), &report) != nil || report == nil {
-			return row{"is_valid": false, "errors": []row{{"path": "report", "message": "Could not parse validation report JSON"}}, "warnings": []any{}}, 200, nil
+			return row{"is_valid": false, "status": "invalid_report", "errors": []row{{"path": "report", "message": "Could not parse validation report JSON"}}, "warnings": []any{}}, 200, nil
 		}
-		return row{"is_valid": report["is_valid"] == true, "errors": validationEntries(report["errors"]), "warnings": validationEntries(report["warnings"])}, 200, nil
+		return row{"is_valid": report["is_valid"] == true, "status": "completed", "errors": validationEntries(report["errors"]), "warnings": validationEntries(report["warnings"])}, 200, nil
 	}
 	if path[1] == "compiled-skills" {
 		if len(path) == 4 && path[3] == "writeback" && r.Method == "POST" && s.cfg.Writeback != nil {

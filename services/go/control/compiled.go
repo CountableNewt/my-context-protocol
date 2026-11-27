@@ -1,6 +1,8 @@
 package control
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -68,14 +70,16 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 		return nil, 0, missing("Compiled skill not found")
 	}
 	var body struct {
-		Exposure *string `json:"exposure_type"`
-		Risk     *string `json:"risk_level"`
-		Status   *string `json:"status"`
-		Summary  *string `json:"summary"`
-		Body     *string `json:"skill_body"`
-		Replace  bool    `json:"replace_schema"`
-		Schema   *string `json:"schema_json"`
-		Routing  *struct {
+		Exposure               *string `json:"exposure_type"`
+		Risk                   *string `json:"risk_level"`
+		Status                 *string `json:"status"`
+		Summary                *string `json:"summary"`
+		Body                   *string `json:"skill_body"`
+		ExpectedVersion        *string `json:"expected_version"`
+		ExpectedSourceChecksum *string `json:"expected_source_checksum"`
+		Replace                bool    `json:"replace_schema"`
+		Schema                 *string `json:"schema_json"`
+		Routing                *struct {
 			Use      []string `json:"use_when"`
 			Avoid    []string `json:"avoid_when"`
 			Failures []string `json:"failure_modes"`
@@ -86,6 +90,13 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 	if e := decode(r, &body); e != nil {
 		return nil, 0, e
 	}
+	if body.ExpectedVersion != nil && *body.ExpectedVersion != str(skill["version"]) {
+		return nil, 0, apiError{409, "Skill version changed; fetch the current skill before editing"}
+	}
+	if body.ExpectedSourceChecksum != nil && *body.ExpectedSourceChecksum != str(skill["source_checksum"]) {
+		return nil, 0, apiError{409, "Skill source changed; fetch the current skill before editing"}
+	}
+	beforeCanonical, beforeVersion := skill["canonical_json"], skill["version"]
 	beforeBody, beforeSummary, beforeExposure := skill["skill_body"], skill["summary"], skill["exposure_type"]
 	if body.Exposure != nil && member(*body.Exposure, "tool", "resource", "prompt") {
 		skill["exposure_type"] = *body.Exposure
@@ -96,9 +107,21 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 	if body.Summary != nil {
 		skill["summary"] = optional(strings.TrimSpace(*body.Summary))
 	}
+	if body.Body != nil && str(skill["skill_body"]) != *body.Body && s.cfg.Records != nil {
+		canonical, err := s.cfg.Records.IsCanonical(ctx, str(p["account_id"]), pid)
+		if err != nil {
+			return nil, 0, recordError(err)
+		}
+		if canonical {
+			return nil, 0, apiError{409, "Canonical skill content must be changed through an authored source proposal, then synchronized"}
+		}
+	}
 	if body.Body != nil {
 		if len(*body.Body) > 1<<20 {
 			return nil, 0, bad("Skill body is too large")
+		}
+		if !utf8.ValidString(*body.Body) {
+			return nil, 0, bad("Skill body must be valid UTF-8")
 		}
 		if strings.TrimSpace(*body.Body) == "" {
 			skill["skill_body"] = nil
@@ -157,6 +180,20 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 			}
 		}
 	}
+	if body.Body != nil && beforeBody != skill["skill_body"] {
+		// A deployment edit changes the served content identity, not the provenance
+		// of the authored repository file. Source checksum/revision remain intact.
+		var document map[string]any
+		if json.Unmarshal([]byte(str(skill["canonical_json"])), &document) == nil && document != nil {
+			document["instructions"] = str(skill["skill_body"])
+			source, _ := document["source"].(map[string]any)
+			digest := sha256.Sum256([]byte(str(source["checksum"]) + "\x00" + str(skill["skill_body"])))
+			version := "edit-" + hex.EncodeToString(digest[:])
+			document["version"] = version
+			skill["version"] = version
+			skill["canonical_json"] = encode(document)
+		}
+	}
 	if body.Replace && body.Schema != nil {
 		schema := strings.TrimSpace(*body.Schema)
 		if _, valid := structuredJSON(schema); schema != "" && !valid {
@@ -196,7 +233,19 @@ func (s *Service) patchCompiled(r *http.Request, p, release row, sid string) (an
 		capType = "prompt"
 	}
 	statements = append(statements, turso.Statement{SQL: "UPDATE compiled_skills SET exposure_type=?,risk_level=?,status=?,summary=?,skill_body=?,body_diff_unified=?,body_diff_prior_release_id=?,canonical_json=?,kind=?,scope=?,activation_mode=?,enforcement=?,priority=?,version=?,clarification_required=?,clarification_json=? WHERE id=? AND release_id=?", Args: values(skill["exposure_type"], skill["risk_level"], skill["status"], skill["summary"], skill["skill_body"], skill["body_diff_unified"], skill["body_diff_prior_release_id"], skill["canonical_json"], skill["kind"], skill["scope"], skill["activation_mode"], skill["enforcement"], skill["priority"], skill["version"], boolean(skill["clarification_required"]), encode(skill["clarification_questions"]), sid, rid)}, turso.Statement{SQL: "UPDATE capability_defs SET type=?,schema_json=? WHERE compiled_skill_id=?", Args: values(capType, skill["schema_json"], sid)}, revisionStatement(pid))
+	// Guard the whole mutation, including routing and overrides, within its write
+	// transaction. A concurrent edit must not partially apply stale fields.
+	guard := []turso.Statement{
+		{SQL: "CREATE TEMP TABLE compiled_edit_guard(valid INTEGER CHECK(valid=1))"},
+		{SQL: "INSERT INTO compiled_edit_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM compiled_skills WHERE id=? AND release_id=? AND canonical_json IS ? AND skill_body IS ? AND version IS ?) THEN 1 ELSE 0 END", Args: values(sid, rid, beforeCanonical, beforeBody, beforeVersion)},
+	}
+	statements = append(guard, statements...)
+	statements = append(statements, turso.Statement{SQL: "DROP TABLE compiled_edit_guard"})
 	if _, e = s.db.Batch(ctx, statements); e != nil {
+		current, readErr := s.one(ctx, "SELECT canonical_json,skill_body FROM compiled_skills WHERE id=? AND release_id=?", sid, rid)
+		if readErr == nil && (current == nil || current["canonical_json"] != beforeCanonical || current["skill_body"] != beforeBody) {
+			return nil, 0, apiError{409, "Skill changed during editing; fetch it and retry"}
+		}
 		return nil, 0, e
 	}
 	return skill, 200, nil
