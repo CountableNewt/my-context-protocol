@@ -354,3 +354,109 @@ stored draft, not a claim that an external issue was created.
 is rejected before sending a request so it cannot revoke the wrong current session.
 GitHub App installation requires a REST session; use a separate GitHub login profile
 when account management otherwise uses ATProto authentication.
+
+### Complete a guideline improvement from user feedback
+
+Use account authentication for the inbox and repository changes; tenant operations
+above verify what agents actually receive. Account feedback reporting also accepts
+the same observed skill/version evidence payload as `tenant feedback`:
+
+```sh
+myctx feedback report --id PROJECT_UUID --data @feedback.json
+myctx feedback list --id PROJECT_UUID --query status=open --query limit=25 --query offset=0
+myctx feedback get --id PROJECT_UUID --feedback-id FEEDBACK_UUID
+myctx feedback update --id PROJECT_UUID --feedback-id FEEDBACK_UUID --data '{"status":"acknowledged","expected_revision":0}'
+myctx skills source --id PROJECT_UUID --query path=guidelines/deploy/SKILL.md > source.json
+```
+
+Inbox entries include the observed version, evidence, current triage status, and
+revision. Read that revision before each update. A stale `expected_revision` fails
+with a conflict instead of overwriting another agent's or user's triage. A
+resolved entry requires a nonempty explanation and a corrected version in the
+project's active ready release; a completed same-project source proposal may be
+linked with `source_proposal_id`.
+
+`skills source` returns the exact authored file in `source` plus its Git `revision`
+and SHA256 `checksum`. To prepare a reviewable source change, save the returned
+source, edit that whole file while preserving its frontmatter, and construct the
+proposal from the original guards:
+
+```sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+original = json.loads(Path("source.json").read_text())
+Path("SKILL.md").write_text(original["source"])
+PY
+# Edit SKILL.md using the user's requested correction, preserving frontmatter.
+python3 - <<'PY'
+import json
+import uuid
+from pathlib import Path
+original = json.loads(Path("source.json").read_text())
+proposal = {
+    "operation_id": str(uuid.uuid4()),
+    "action": "update",
+    "path": original["path"],
+    "expected_revision": original["revision"],
+    "expected_checksum": original["checksum"],
+    "source": Path("SKILL.md").read_text(),
+    "title": "Correct deployment guidance from user feedback",
+}
+Path("proposal.json").write_text(json.dumps(proposal))
+PY
+myctx skills propose-source --id PROJECT_UUID --data @proposal.json --timeout 90s
+myctx skills proposals --id PROJECT_UUID --query operation_id=OPERATION_UUID
+```
+
+The `source` field is the complete authored UTF-8 file, including frontmatter.
+Do not use compiled `skill_body` as a replacement for the original source. An
+update or delete requires the exact original checksum and connected-branch commit
+revision. A create uses `action=create`, a new normalized `SKILL.md` path, full
+`source`, and the current exact branch revision; omit `expected_checksum`. A delete
+uses `action=delete` and both guards, with no `source`. Source changes create an
+external review proposal; they do not automatically merge it. Metadata-only
+`skills writeback` retains its existing behavior.
+
+Keep `proposal.json` and its operation UUID stable for retries. A completed
+operation returns its saved receipt. An uncertain started operation fails rather
+than creating a duplicate proposal; inspect its recorded status and the returned
+branch identity before taking recovery action. Do not generate another UUID as an
+automatic retry. Pagination for `skills proposals` uses `limit` and `offset`.
+
+After the source proposal is reviewed and merged through the repository provider,
+sync and verify the resulting ready release:
+
+```sh
+myctx projects sync --id PROJECT_UUID --timeout 90s
+myctx releases list --id PROJECT_UUID
+myctx releases validation --id PROJECT_UUID --release-id RELEASE_UUID
+myctx releases activate --id PROJECT_UUID --release-id RELEASE_UUID
+myctx tenant get-skill --tenant-url https://YOUR_PROJECT_HOST --data '{"skill_id":"deployment-guide","version":"CORRECTED_VERSION"}'
+myctx feedback update --id PROJECT_UUID --feedback-id FEEDBACK_UUID --data '{"status":"resolved","expected_revision":1,"resolution":"Corrected source, validated release, and checked tenant-served instructions","source_proposal_id":"OPERATION_UUID","resolved_release_id":"RELEASE_UUID","resolved_version":"CORRECTED_VERSION"}'
+```
+
+Treat validation's pending/unavailable state as incomplete. Inspect the exact
+served instructions before closing feedback; the resolution must identify a
+corrected version, not the original observed version. Report subsequent actual
+usage through `tenant usage` when project telemetry is enabled.
+
+### Project lifecycle controls
+
+```sh
+myctx projects update --id PROJECT_UUID --set 'slug="new-project-slug"'
+myctx projects archive --id PROJECT_UUID
+myctx projects restore --id PROJECT_UUID
+myctx projects delete --id PROJECT_UUID
+myctx repos disconnect --id PROJECT_UUID
+myctx domains remove --id PROJECT_UUID
+```
+
+Archiving disables tenant serving and preserves history. Deletion is recoverable:
+it disables serving, revokes project credentials, and retains source releases and
+project identity. Restore re-enables the project; revoked credentials remain
+revoked and need replacement. Deletion does not claim to recall replicated public
+records. Repository disconnect preserves releases while removing repository
+credentials and connection-scoped policy. A display slug change preserves the
+stable tenant routing identity. Custom-domain removal detaches project routing
+and verification state without deleting the domain's registration or DNS records.
