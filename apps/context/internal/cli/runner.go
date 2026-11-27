@@ -19,7 +19,7 @@ type Options struct {
 }
 
 var booleanFlags = strings.Fields("help version no-browser session-stdin compact json")
-var valueFlags = strings.Fields("url web-url profile config project id release-id compiled-skill-id key-id data query set timeout provider handle token session-id service-did")
+var valueFlags = strings.Fields("url web-url profile config project id release-id compiled-skill-id key-id data query set timeout provider handle token session-id service-did feedback-id tenant-url tenant-token tenant-key")
 
 func contains(values []string, value string) bool {
 	for _, v := range values {
@@ -318,8 +318,8 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 	}
 	if o.Get("help") != "" || name == "" || o.Words[0] == "help" {
 		prefix := strings.TrimSpace(strings.TrimPrefix(name, "help"))
-		fmt.Fprint(output, "MyContextCLI — agent-friendly MyContextProtocol CLI\n\nUsage: myctx <group> <command> [flags]\nHosted service: https://mycontextprotocol.dev\n\nAuthentication: auth login [--provider github|atproto] [--handle HANDLE_OR_DID] [--service-did DID] [--no-browser] | auth login --session-stdin | auth status | auth logout\nConfiguration: config show | config set --url ORIGIN [--project ID]\nDiscovery: commands (JSON) | api operations (JSON) | help\nRaw API: api METHOD /path [--data JSON|@file|-] [--query key=value]\nRaw XRPC: xrpc NSID [--data JSON|@file|-] [--query key=value]\n\nGlobal flags: --url ORIGIN --web-url ORIGIN --profile NAME --config FILE --project ID --timeout 30s --compact --json\nRequest flags: --id ID --release-id ID --compiled-skill-id ID --key-id ID\n               --data JSON|@file|- --set field=JSON --query key=value (repeatable)\nEnvironment: MYCTX_URL, MYCTX_PROFILE, MYCTX_CONFIG, MYCTX_PROJECT, MYCTX_SESSION, MYCTX_TOKEN, MYCTX_SERVICE_DID (legacy CONTEXT_* also supported)\n\nCommands:\n")
-		for _, op := range Operations {
+		fmt.Fprint(output, "MyContextCLI — agent-friendly MyContextProtocol CLI\n\nUsage: myctx <group> <command> [flags]\nHosted service: https://mycontextprotocol.dev\n\nAuthentication: auth login [--provider github|atproto] [--handle HANDLE_OR_DID] [--service-did DID] [--no-browser] | auth login --session-stdin | auth status | auth logout\nConfiguration: config show | config set --url ORIGIN [--project ID]\nDiscovery: commands (JSON) | api operations (JSON) | help\nRaw API: api METHOD /path [--data JSON|@file|-] [--query key=value]\nRaw XRPC: xrpc NSID [--data JSON|@file|-] [--query key=value]\nTenant runtime: tenant <command> --tenant-url ORIGIN [--tenant-key KEY | --tenant-token TOKEN]\nTenant environment: MYCTX_TENANT_URL, MYCTX_TENANT_KEY, MYCTX_TENANT_TOKEN\n\nGlobal flags: --url ORIGIN --web-url ORIGIN --profile NAME --config FILE --project ID --timeout 30s --compact --json\nRequest flags: --id ID --release-id ID --compiled-skill-id ID --key-id ID\n               --data JSON|@file|- --set field=JSON --query key=value (repeatable)\nEnvironment: MYCTX_URL, MYCTX_PROFILE, MYCTX_CONFIG, MYCTX_PROJECT, MYCTX_SESSION, MYCTX_TOKEN, MYCTX_SERVICE_DID (legacy CONTEXT_* also supported)\n\nCommands:\n")
+		for _, op := range discoverOperations() {
 			if prefix == "" || op.Name == prefix || strings.HasPrefix(op.Name, prefix+" ") {
 				fmt.Fprintf(output, "  %-28s %s\n", op.Name, op.Description)
 			}
@@ -327,8 +327,11 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		return nil
 	}
 	if name == "commands" || name == "api operations" {
-		emit(Operations)
+		emit(discoverOperations())
 		return nil
+	}
+	if handled, err := runTenant(ctx, o, env, input, emit); handled {
+		return err
 	}
 	timeout, e := duration(First(o.Get("timeout"), "30s"))
 	if e != nil {
@@ -464,6 +467,12 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		emit(map[string]any{"ok": true, "profile": profileName})
 		return nil
 	}
+	if name == "auth logout" && !useXRPC && (o.Get("session-id") != "" || o.Get("data") != "" || len(o.Flags["set"]) > 0) {
+		return Usage("Targeted logout requires ATProto authentication or a service token; REST logout only revokes the current session")
+	}
+	if name == "github install" && useXRPC {
+		return Usage("GitHub installation requires a REST session; use a separate profile with myctx auth login --provider github")
+	}
 	if name == "auth logout" && o.Get("session-id") == "" && o.Get("data") == "" && len(o.Flags["set"]) == 0 {
 		if useXRPC && client.OAuth != nil {
 			client.Origin = strings.TrimSuffix(origin, "/api")
@@ -568,7 +577,7 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 	if sameOrigin {
 		project = First(project, profile.Project)
 	}
-	identifiers := map[string]string{"project_id": project, "release_id": o.Get("release-id"), "skill_id": o.Get("compiled-skill-id"), "key_id": o.Get("key-id")}
+	identifiers := map[string]string{"project_id": project, "release_id": o.Get("release-id"), "skill_id": o.Get("compiled-skill-id"), "key_id": o.Get("key-id"), "feedback_id": o.Get("feedback-id")}
 	for _, k := range op.Parameters {
 		v := identifiers[k]
 		if v == "" {
@@ -587,7 +596,7 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 			return Usage("Invalid path parameter " + k)
 		}
 		if !isXRPC {
-			segment := map[string]string{"project_id": "id", "release_id": "releaseId", "skill_id": "compiledSkillId", "key_id": "keyId"}[k]
+			segment := map[string]string{"project_id": "id", "release_id": "releaseId", "skill_id": "compiledSkillId", "key_id": "keyId", "feedback_id": "feedbackId"}[k]
 			op.Path = strings.ReplaceAll(op.Path, ":"+segment, url.PathEscape(v))
 		} else if op.Method == "GET" {
 			query.Set(k, v)

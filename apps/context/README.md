@@ -314,3 +314,43 @@ myctx publication discard --project PROJECT_ID --data '{"intent_id":"REVIEWED_IN
 No command discards conflicts automatically. Resumable mutations should continue
 through their original operation. The operator-only Go `cmd/records` tool provides
 independent reconstruction verification and environment-bound migration inventories.
+
+### Tenant runtime and guideline feedback
+
+Account management credentials and tenant runtime credentials are separate. Tenant
+commands require the project's actual mapped MCP origin, supplied explicitly with
+`--tenant-url` or `MYCTX_TENANT_URL`. They never read account profile credentials,
+`MYCTX_SESSION`, `MYCTX_TOKEN`, `MYCTX_URL`, or the account's default project. The
+origin has no `/api` or `/mcp` suffix. HTTPS is required except for loopback tests.
+
+Inject a project API key through `MYCTX_TENANT_KEY` to use native MCP at `/mcp`:
+
+```sh
+myctx tenant resolve --tenant-url https://YOUR_PROJECT_HOST --data '{"request":"Improve our deployment guidelines from user feedback"}'
+myctx tenant get-skill --tenant-url https://YOUR_PROJECT_HOST --data '{"skill_id":"deployment-guide","version":"EXACT_OBSERVED_VERSION"}'
+myctx tenant feedback --tenant-url https://YOUR_PROJECT_HOST --data @feedback.json
+myctx tenant usage --tenant-url https://YOUR_PROJECT_HOST --data @usage.json
+```
+
+Alternatively inject `MYCTX_TENANT_TOKEN` with an externally obtained service
+bearer token bound to the exact agent NSID and service audience. This uses tenant
+XRPC. `--tenant-key` and `--tenant-token` are explicit command-line equivalents;
+provide exactly one credential kind. Credentials are never stored by these
+commands. A saved account OAuth profile is deliberately not reused for another
+host. `myctx xrpc dev.mycontextprotocol.agent.getSkill --tenant-url ... --data ...`
+and `myctx api POST /xrpc/dev.mycontextprotocol.agent.getSkill --tenant-url ...`
+use the same explicit tenant credential handling. Named commands appear in
+`myctx commands` and `myctx help tenant`.
+
+The tenant group also includes `discover`, `capabilities`, `catalog`, `tools`,
+`resources`, `prompts`, `read-resource`, `get-prompt`, `subscribe`, and `unsubscribe`.
+Use `--data` or repeated `--query key=value` for arguments; procedure fields cannot
+be repeated. Native tool results emit their structured content as JSON. MCP error
+results fail the command, including errors returned with HTTP 200. Mutations run
+once; usage retries require the original stable `report_id`. Feedback returns a
+stored draft, not a claim that an external issue was created.
+
+`auth logout --session-id ...` requires XRPC authentication. REST targeted logout
+is rejected before sending a request so it cannot revoke the wrong current session.
+GitHub App installation requires a REST session; use a separate GitHub login profile
+when account management otherwise uses ATProto authentication.
