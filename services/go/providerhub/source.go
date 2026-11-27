@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/repomigration"
 	"github.com/CountableNewt/my-context-protocol/services/go/sourceproposal"
 	"github.com/CountableNewt/my-context-protocol/services/go/tangled"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
@@ -53,6 +54,20 @@ func (h *Hub) ProposeSource(ctx context.Context, account, project string, input 
 	if receipt, found, err := sourceproposal.Existing(ctx, h.cfg.DB, project, r); err != nil || found {
 		return receipt, err
 	}
+	// Share the sync lease held by lifecycle and repository migration operations.
+	lifecycleUnlock, err := repomigration.Acquire(ctx, h.cfg.DB, project, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer lifecycleUnlock()
+	active, err := h.query(ctx, "SELECT id FROM projects WHERE id=? AND account_id=? AND NOT EXISTS(SELECT 1 FROM project_archives WHERE project_archives.project_id=projects.id)", turso.Text(project), turso.Text(account))
+	if err != nil {
+		return nil, err
+	}
+	if len(active) != 1 {
+		return nil, problem(409, "Restore the project before proposing source changes")
+	}
+
 	binding, err := h.ResolveTangledConnection(ctx, scalar(connection, 0))
 	if err != nil {
 		return nil, err
@@ -73,6 +88,25 @@ func (h *Hub) ProposeSource(ctx context.Context, account, project string, input 
 	}
 	if head != r.ExpectedRevision {
 		return nil, problem(409, "Repository revision changed; review the current source")
+	}
+	reader, ok := h.cfg.Tangled.(sourceReader)
+	if !ok {
+		return nil, problem(501, "Authenticated source reads are not configured")
+	}
+	original, err := reader.ReadAuthenticatedSource(ctx, binding.ActorDID, binding.RepositoryDID, binding.Branch, r.Path, r.ExpectedRevision)
+	if err != nil {
+		return nil, err
+	}
+	if original["revision"] != r.ExpectedRevision {
+		return nil, problem(409, "Source revision identity was not confirmed")
+	}
+	exists, _ := original["exists"].(bool)
+	content, _ := original["source"].(string)
+	if err = r.CheckOriginal([]byte(content), exists); err != nil {
+		return nil, err
+	}
+	if r.Source != nil && exists && content == *r.Source {
+		return nil, problem(409, "Source already matches the proposed content")
 	}
 	if err = sourceproposal.Begin(ctx, h.cfg.DB, project, r); err != nil {
 		return nil, err

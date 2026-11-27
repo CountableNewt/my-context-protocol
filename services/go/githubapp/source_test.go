@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/mcp"
 	"github.com/CountableNewt/my-context-protocol/services/go/sourceproposal"
+	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
@@ -17,7 +19,7 @@ func TestAuthoredSourceProposalsPreserveExactBytesAndReplayReceipt(t *testing.T)
 	for _, action := range []string{"create", "update", "delete"} {
 		t.Run(action, func(t *testing.T) {
 			s, db := setup(t)
-			for _, query := range strings.Split(sourceproposal.MigrationSQL, ";") {
+			for _, query := range strings.Split(sourceproposal.MigrationSQL+mcp.LifecycleMigrationSQL, ";") {
 				if strings.TrimSpace(query) != "" {
 					if _, err := db.Execute(context.Background(), sql(query)); err != nil {
 						t.Fatal(err)
@@ -133,7 +135,7 @@ func TestStaleSourceAndUncertainProposalNeverWriteAgain(t *testing.T) {
 	for _, mode := range []string{"stale_revision", "stale_checksum", "uncertain_write"} {
 		t.Run(mode, func(t *testing.T) {
 			s, db := setup(t)
-			for _, query := range strings.Split(sourceproposal.MigrationSQL, ";") {
+			for _, query := range strings.Split(sourceproposal.MigrationSQL+mcp.LifecycleMigrationSQL, ";") {
 				if strings.TrimSpace(query) != "" {
 					if _, err := db.Execute(context.Background(), sql(query)); err != nil {
 						t.Fatal(err)
@@ -182,5 +184,50 @@ func TestStaleSourceAndUncertainProposalNeverWriteAgain(t *testing.T) {
 				t.Fatal("stale intent created external state")
 			}
 		})
+	}
+}
+
+type sourceRaceDB struct {
+	Database
+	beforeLock func()
+}
+
+func (d *sourceRaceDB) Execute(ctx context.Context, statement turso.Statement) (*turso.Result, error) {
+	if d.beforeLock != nil && strings.HasPrefix(statement.SQL, "INSERT INTO github_operation_locks") {
+		callback := d.beforeLock
+		d.beforeLock = nil
+		callback()
+	}
+	return d.Database.Execute(ctx, statement)
+}
+func TestSourceProposalRechecksSuspensionAfterLease(t *testing.T) {
+	s, db := setup(t)
+	for _, query := range strings.Split(sourceproposal.MigrationSQL+mcp.LifecycleMigrationSQL, ";") {
+		if strings.TrimSpace(query) != "" {
+			if _, err := db.Execute(context.Background(), sql(query)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s.config.DB = &sourceRaceDB{Database: db, beforeLock: func() {
+		if _, err := db.Execute(context.Background(), sql("INSERT INTO project_archives(project_id,archived_at) VALUES('project',1)")); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	s.config.Client.HTTP = &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("suspended project reached provider")
+		return nil, nil
+	})}
+	source := "changed"
+	request := sourceproposal.Request{OperationID: "11111111-1111-4111-8111-111111111111", Action: "create", Path: "SKILL.md", ExpectedRevision: strings.Repeat("a", 40), Source: &source}
+	encoded, _ := json.Marshal(request)
+	var input map[string]json.RawMessage
+	json.Unmarshal(encoded, &input)
+	if _, err := s.ProposeSource(context.Background(), "account", "project", input); err == nil {
+		t.Fatal("stale preauthorized source mutation succeeded")
+	}
+	result, err := db.Execute(context.Background(), sql("SELECT operation_id FROM source_proposals"))
+	if err != nil || len(result.Rows) != 0 {
+		t.Fatal("suspended operation reserved", result, err)
 	}
 }

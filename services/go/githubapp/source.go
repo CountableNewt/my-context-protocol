@@ -35,6 +35,14 @@ func (s *Service) ProposeSource(ctx context.Context, account, project string, in
 	if receipt, found, err := sourceproposal.Existing(ctx, s.config.DB, project, r); err != nil || found {
 		return receipt, err
 	}
+	active, err := s.config.DB.Execute(ctx, sql("SELECT id FROM projects WHERE id=? AND account_id=? AND NOT EXISTS(SELECT 1 FROM project_archives WHERE project_archives.project_id=projects.id)", turso.Text(project), turso.Text(account)))
+	if err != nil {
+		return nil, err
+	}
+	if len(active.Rows) != 1 {
+		return nil, &PublicError{409, "Restore the project before proposing source changes", nil}
+	}
+
 	connection, err := s.config.DB.Execute(ctx, sql("SELECT repo_owner,repo_name,default_branch,github_installation_id,token_encrypted FROM repo_connections WHERE project_id=? AND COALESCE(NULLIF(provider,''),'github')='github' ORDER BY id", turso.Text(project)))
 	if err != nil {
 		return nil, err
