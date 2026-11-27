@@ -113,8 +113,11 @@ lossy or altered source metadata fails before any external write. Only the four
 new Git objects are sent over authenticated receive-pack; there is no anonymous
 Git read or PDS-token forwarding for private writeback.
 
-The OAuth service-token manager must support serialized concurrent token minting
-for one actor. Required Bobbin method grants include `org.tangled.temp.git`
+Each directory's parallel `getEntry` reads share one short-lived method-bound
+service JWT minted before the batch. This avoids making eight reads contend for
+the same rotating OAuth session lease. Authorization remains bound to the exact
+actor, Bobbin origin, audience and method; redirects never receive the credential.
+Required Bobbin method grants include `org.tangled.temp.git`
 `getBranch`, `listCommits`, `getTree`, `getEntry`, `getBlob`, and `getArchive`.
 
 `CreateProposal` creates an open `org.tangled.track.ticket` on the repository's

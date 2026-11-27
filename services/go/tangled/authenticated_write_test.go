@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -42,12 +43,18 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			base, _ = store.SetEncodedObject(encoded)
 			change := metadataChange(base)
 			pushes := 0
+			var entryMints atomic.Int32
+			var minting atomic.Bool
 			c := clientFor(t, func(r *http.Request) (*http.Response, error) {
 				if strings.Contains(r.URL.Path, "git-upload-pack") {
 					t.Fatal("private source read through anonymous Git")
 				}
 				if r.URL.Host == "bobbin.example" {
-					if r.Header.Get("Authorization") != "Bearer bobbin-jwt" {
+					expectedAuthorization := "Bearer bobbin-jwt"
+					if strings.HasSuffix(r.URL.Path, "/org.tangled.temp.git.getEntry") {
+						expectedAuthorization = "Bearer entry-batch-jwt"
+					}
+					if r.Header.Get("Authorization") != expectedAuthorization {
 						t.Fatal("private source request lacked actor authorization")
 					}
 					var value any
@@ -176,10 +183,20 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			})
 			c.ReadService = &ReadService{Origin: "https://bobbin.example", DID: bobbinDID}
 			c.Tokens = tokenFunc(func(_ context.Context, actor, audience, method string) (string, error) {
+				if !minting.CompareAndSwap(false, true) {
+					return "", fmt.Errorf("concurrent OAuth token mint")
+				}
+				defer minting.Store(false)
 				if actor != actorDID {
 					t.Fatal("wrong source actor")
 				}
 				if audience == bobbinDID {
+					if method == "org.tangled.temp.git.getEntry" {
+						if entryMints.Add(1) > 2 {
+							return "", fmt.Errorf("getEntry token minted per file instead of per directory")
+						}
+						return "entry-batch-jwt", nil
+					}
 					return "bobbin-jwt", nil
 				}
 				if audience != "did:web:knot.example" || method != "org.tangled.git.receivePack" {
@@ -194,6 +211,13 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 				}
 			} else if err != nil || pushes != 1 || result.Base != base.String() {
 				t.Fatalf("authenticated private write %+v %v", result, err)
+			}
+			wantMints := int32(2) // Root and the existing .mycontext directory.
+			if corrupt {
+				wantMints = 1 // Integrity failure prevents traversing the second tree.
+			}
+			if entryMints.Load() != wantMints {
+				t.Fatalf("getEntry batch mints = %d, want %d", entryMints.Load(), wantMints)
 			}
 		})
 	}
