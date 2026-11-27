@@ -130,7 +130,7 @@ func project(r row) Project {
 const projectSelect = `p.subdomain,p.custom_domain,p.custom_domain_verified_at,p.account_id,p.id AS project_id,p.name AS project_name,p.active_release_id,p.mcp_catalog_markdown_override`
 
 func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.custom_domain=? AND p.custom_domain_verified_at IS NOT NULL LIMIT 1", turso.Text(host))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.custom_domain=? AND p.custom_domain_verified_at IS NOT NULL AND p.suspended_at IS NULL LIMIT 1", turso.Text(host))
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project,
 	if base != "" && strings.HasSuffix(host, "."+base) {
 		prefix := strings.TrimSuffix(host, "."+base)
 		if prefix != "" && !strings.Contains(prefix, ".") {
-			rows, err = query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.subdomain=? LIMIT 1", turso.Text(prefix))
+			rows, err = query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.subdomain=? AND p.suspended_at IS NULL LIMIT 1", turso.Text(prefix))
 			if err != nil {
 				return nil, err
 			}
@@ -155,7 +155,7 @@ func (s SQLStore) HostProject(ctx context.Context, host, base string) (*Project,
 }
 func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now time.Time) (Principal, error) {
 	hash := security.HashToken(raw)
-	rows, err := query(ctx, s.DB, "SELECT k.id AS credential_id,"+projectSelect+" FROM api_keys k JOIN projects p ON p.id=k.project_id WHERE k.key_hash=? AND k.status='active' LIMIT 1", turso.Text(hash))
+	rows, err := query(ctx, s.DB, "SELECT k.id AS credential_id,"+projectSelect+" FROM api_keys k JOIN projects p ON p.id=k.project_id WHERE k.key_hash=? AND k.status='active' AND p.suspended_at IS NULL LIMIT 1", turso.Text(hash))
 	if err != nil {
 		return Principal{}, err
 	}
@@ -174,7 +174,7 @@ func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now 
 	if !oauth {
 		return Principal{}, ErrCredential
 	}
-	rows, err = query(ctx, s.DB, "SELECT t.id AS credential_id,t.mcp_oauth_client_id,t.subject_type,t.account_id,t.scope,"+projectSelect+" FROM mcp_oauth_access_tokens t JOIN projects p ON p.id=t.project_id JOIN mcp_oauth_clients c ON c.id=t.mcp_oauth_client_id WHERE c.status='active' AND t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>? LIMIT 1", turso.Text(hash), turso.Integer(now.Unix()))
+	rows, err = query(ctx, s.DB, "SELECT t.id AS credential_id,t.mcp_oauth_client_id,t.subject_type,t.account_id,t.scope,"+projectSelect+" FROM mcp_oauth_access_tokens t JOIN projects p ON p.id=t.project_id JOIN mcp_oauth_clients c ON c.id=t.mcp_oauth_client_id WHERE p.suspended_at IS NULL AND c.status='active' AND t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>? LIMIT 1", turso.Text(hash), turso.Integer(now.Unix()))
 	if err != nil {
 		return Principal{}, err
 	}
@@ -197,7 +197,7 @@ func (s SQLStore) Authenticate(ctx context.Context, raw string, oauth bool, now 
 	return Principal{ID: text(r, "credential_id"), ClientIdentity: "oauth:" + text(r, "mcp_oauth_client_id") + ":" + subject, Kind: kind, Project: project(r)}, nil
 }
 func (s SQLStore) Snapshot(ctx context.Context, id string) (skillruntime.Snapshot, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=?", turso.Text(id))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND p.suspended_at IS NULL", turso.Text(id))
 	if err != nil {
 		return skillruntime.Snapshot{}, err
 	}
@@ -430,7 +430,7 @@ func contains(values []string, value string) bool {
 }
 
 func (s SQLStore) ProjectByID(ctx context.Context, id string) (*Project, error) {
-	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=?", turso.Text(id))
+	rows, err := query(ctx, s.DB, "SELECT "+projectSelect+" FROM projects p WHERE p.id=? AND p.suspended_at IS NULL", turso.Text(id))
 	if err != nil {
 		return nil, err
 	}
