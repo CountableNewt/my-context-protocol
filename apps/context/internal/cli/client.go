@@ -14,6 +14,7 @@ import (
 type Client struct {
 	OAuthHTTPClient                   *http.Client
 	Origin, Session, WebOrigin, Token string
+	TenantKey                         string
 	Timeout                           time.Duration
 	OAuth                             *OAuthCredential
 	PersistOAuth                      func(*OAuthCredential) error
@@ -71,6 +72,11 @@ func (c Client) Request(ctx context.Context, method, path string, query url.Valu
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "MyContextCLI")
+	if c.TenantKey != "" {
+		req.Header.Set("X-API-Key", c.TenantKey)
+		req.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

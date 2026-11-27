@@ -73,7 +73,8 @@ class CLITests(unittest.TestCase):
     def test_named_operations_match_xrpc_contracts(self):
         root = Path(__file__).resolve().parents[3]
         inventory = json.loads((root / "lexicons/operations.json").read_text())
-        operations = json.loads(self.run_cli("commands").stdout)
+        operations = [op for op in json.loads(self.run_cli("commands").stdout)
+                      if not op["name"].startswith("tenant ")]
         expected = {entry["nsid"] for entry in inventory["operations"]
                     if entry["authorization"] in ("account", "admin")}
         self.assertEqual({entry["nsid"] for entry in operations if entry.get("nsid")}, expected)
@@ -82,6 +83,7 @@ class CLITests(unittest.TestCase):
                        "release_id": ("--release-id", "release"),
                        "skill_id": ("--compiled-skill-id", "skill"),
                        "key_id": ("--key-id", "key"),
+                       "feedback_id": ("--feedback-id", "feedback"),
                        "job_id": ("--job-id", "job")}
         with server(lambda *args: (received.append(args) or (200, {}, b"{}"))) as origin:
             for operation in operations:

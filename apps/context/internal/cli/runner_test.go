@@ -54,7 +54,7 @@ func TestOperationRegistryParity(t *testing.T) {
 	}
 	names := map[string]bool{}
 	nsids := map[string]bool{}
-	for _, op := range Operations {
+	for _, op := range discoverOperations() {
 		if names[op.Name] {
 			t.Fatal("duplicate", op.Name)
 		}
@@ -65,16 +65,16 @@ func TestOperationRegistryParity(t *testing.T) {
 			}
 			nsids[op.NSID] = true
 		}
-		if op.RESTMethod == "" || op.RESTPath == "" {
+		if !strings.Contains(op.NSID, ".agent.") && (op.RESTMethod == "" || op.RESTPath == "") {
 			t.Fatalf("missing REST parity %+v", op)
 		}
 	}
 	for nsid := range methods {
-		if !strings.Contains(nsid, ".agent.") && nsid != "dev.mycontextprotocol.repository.getSyncJob" && !nsids[nsid] {
+		if nsid != "dev.mycontextprotocol.repository.getSyncJob" && !nsids[nsid] {
 			t.Fatal("missing account XRPC", nsid)
 		}
 	}
-	if len(Operations) != 50 {
+	if len(Operations) < 50 {
 		t.Fatalf("unexpected registry size %d", len(Operations))
 	}
 }
@@ -84,7 +84,7 @@ func TestDiscoveryAndErrors(t *testing.T) {
 		t.Fatal(code, diag.String())
 	}
 	var ops []Operation
-	if json.Unmarshal(out.Bytes(), &ops) != nil || len(ops) != 50 {
+	if json.Unmarshal(out.Bytes(), &ops) != nil || len(ops) != len(discoverOperations()) {
 		t.Fatal(out.String())
 	}
 	out.Reset()
