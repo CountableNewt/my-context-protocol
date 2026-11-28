@@ -9,9 +9,31 @@ import (
 	"time"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/compiler"
+	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 	"github.com/CountableNewt/my-context-protocol/services/go/internal/sqlitetest"
 	"github.com/CountableNewt/my-context-protocol/services/go/migrations"
 )
+
+func TestCanonicalFailureStatusSurvivesSyncWrapping(t *testing.T) {
+	for _, tc := range []struct {
+		cause  error
+		status int
+		reason string
+	}{
+		{domainrecords.ErrConsent, 409, "PublicationConsentRequired"},
+		{domainrecords.ErrChanged, 409, "CanonicalProjectChanged"},
+		{domainrecords.ErrNotMigrated, 409, "CanonicalMigrationRequired"},
+		{domainrecords.ErrPending, 409, "CanonicalPublicationPending"},
+		{domainrecords.ErrAuditInvalid, 503, "CanonicalRecordsInvalid"},
+	} {
+		s, _, _ := setup(t)
+		d := s.failureDiagnostic("project_context", tc.cause)
+		e := &FailureError{Cause: tc.cause, Job: Job{Diagnostic: &d}}
+		if e.HTTPStatus() != tc.status || d.ReasonCode != tc.reason {
+			t.Fatalf("cause=%v status=%d diagnostic=%+v", tc.cause, e.HTTPStatus(), d)
+		}
+	}
+}
 
 func TestSyncFailureDiagnosticCorrelatesWithoutLeakingCause(t *testing.T) {
 	service, store, fetcher := setup(t)

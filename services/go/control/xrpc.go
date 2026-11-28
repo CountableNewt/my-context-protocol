@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
 	"github.com/CountableNewt/my-context-protocol/services/go/xrpc"
 )
 
@@ -102,6 +103,19 @@ func badXRPC(message string) error {
 }
 func (a controlXRPCInvoker) applicationError(err error) error {
 	err = recordError(err)
+	var failure *syncservice.FailureError
+	if errors.As(err, &failure) {
+		status := failure.HTTPStatus()
+		// XRPC uses the declared InvalidRequest error for repository validation.
+		if status == 422 {
+			status = 400
+		}
+		code := map[int]string{400: "InvalidRequest", 401: "AuthenticationRequired", 403: "Forbidden", 404: "NotFound", 409: "Conflict", 429: "RateLimitExceeded"}[status]
+		if code == "" {
+			status, code = 503, "ServiceUnavailable"
+		}
+		return &xrpc.Error{Status: status, Code: code, Message: failure.Error(), Details: failure.HTTPPayload()}
+	}
 	status, message := 503, "Control service temporarily unavailable"
 	var application apiError
 	if errors.As(err, &application) {
