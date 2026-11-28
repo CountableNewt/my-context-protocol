@@ -98,6 +98,27 @@ revocation precedes upstream cleanup; cleanup verifies both the stored remote ID
 and callback URL before deleting a hook. No signing secret is returned by the
 automatic setup response.
 
-This follow-up's deployment and real spindle delivery must be recorded separately
-from the controlled receiver acceptance above. Until then, the earlier production
-receiver remains the deployed version and issue 43 remains open.
+Automatic provisioning waypoints `7ba36d3` and `a19ec45` are on canonical Tangled.
+Frontend checks pass with 338 tests across 50 files, typecheck, lint and production
+build. The two existing navigation lint warnings remain.
+
+Migration 022 completed in unaliased operator deployment
+`dpl_2uV5RyzXUV4CPJXFPkqmeLffB5dG`; its log confirms no account data was replaced.
+The full suite caught that snapshot tooling originally recognized only CREATE
+statements in shipped additive migrations. Waypoint `5f4204e` fixes recovery tooling to recognize only exact completed
+shipped ADD COLUMN schemas while preserving typed-row and foreign-key validation
+and older backups. New pre/post-022 snapshot round trips preserve ciphertext and
+registration state; partial migrations and unknown columns are rejected.
+
+Final full `scripts/ci.sh` passed, including all Go race tests/builds, 38 CLI
+Python tests, 338 frontend tests, typecheck/lint/build and generated contracts.
+Application deployment `dpl_EQzhaecNgFW8JxB85ZcFfY8saghS` was promoted after
+these checks. Staged public OAuth metadata includes all five exact methods.
+
+An owner-authorized setup call for the existing My Skills project returned
+`registration_state=authorization_required` and
+`registration_error=WebhookAuthorizationRequired`, with `enabled=true` and no
+secret, remote hook ID or spindle ID. Its older OAuth session needs renewal via
+**Authorize Automatic Sync** in project Repository settings. Registration resumes
+after that normal owner consent. No external hook registration or actual
+spindle-originated push is claimed yet; issue 43 remains open for that acceptance.
