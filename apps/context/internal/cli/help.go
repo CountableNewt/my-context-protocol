@@ -49,7 +49,8 @@ var groupDescriptions = map[string]string{
 	"tangled": "Discover and connect Tangled repositories", "github": "Discover and connect GitHub repositories",
 	"publication": "Review and publish ATProto records", "admin": "Administer the platform",
 	"feedback": "Report and triage guideline feedback", "tenant": "Call the tenant skill runtime",
-	"api": "Call the raw API or inspect operations",
+	"api":     "Call the raw API or inspect operations",
+	"webhook": "Manage signed Tangled push synchronization",
 }
 
 func writeHelp(output io.Writer, path []string) error {

@@ -38,6 +38,7 @@ type DomainProvider interface {
 	Verify(context.Context, string) (map[string]any, error)
 }
 type Config struct {
+	ManageTangledHook       func(context.Context, string, string, string) (any, error)
 	ResolveOwnerHandle      func(context.Context, string) (string, error)
 	ListTangledRepositories func(context.Context, string, string) (map[string]any, error)
 	Records                 CanonicalRecords
@@ -321,6 +322,26 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	case "request-logs":
 		if len(parts) == 3 && r.Method == "GET" {
 			return s.logs(r, pid)
+		}
+	case "tangled-webhook":
+		if s.cfg.ManageTangledHook != nil {
+			action := ""
+			if len(parts) == 3 {
+				switch r.Method {
+				case "GET":
+					action = "get"
+				case "POST":
+					action = "setup"
+				case "DELETE":
+					action = "disable"
+				}
+			} else if len(parts) == 4 && parts[3] == "rotate" && r.Method == "POST" {
+				action = "rotate"
+			}
+			if action != "" {
+				v, e := s.cfg.ManageTangledHook(r.Context(), account.ID, pid, action)
+				return v, 200, e
+			}
 		}
 	case "connect-repo":
 		if len(parts) == 3 && r.Method == "POST" && s.cfg.ConnectRepository != nil {

@@ -385,6 +385,23 @@ class CLITests(unittest.TestCase):
             self.assertEqual(process.returncode, 130, stderr)
             self.assertFalse(self.config.exists())
 
+    def test_tangled_webhook_management_aliases_preserve_owner_transport(self):
+        received = []
+        def response(*request):
+            received.append(request)
+            return 200, {"Content-Type": "application/json"}, b'{"project_id":"project","enabled":true,"hook_id":"hook"}'
+        with server(response) as origin:
+            env = dict(self.env, MYCTX_URL=origin + "/api", MYCTX_SESSION="secret")
+            for command, method, suffix in [("get", "GET", ""), ("setup", "POST", ""),
+                                             ("rotate", "POST", "/rotate"), ("disable", "DELETE", "")]:
+                result = self.run_cli("repos", "webhook", command, "--project", "project", env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(received[-1][:2], (method, "/api/projects/project/tangled-webhook" + suffix))
+                self.assertEqual(json.loads(result.stdout)["hook_id"], "hook")
+            help_result = self.run_cli("repos", "webhook", "--help", env=env)
+            self.assertEqual(help_result.returncode, 0, help_result.stderr)
+            self.assertIn("rotate", help_result.stdout)
+
     def test_tangled_and_review_bound_publication_aliases(self):
         received = []
         def response(*request):

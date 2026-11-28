@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -138,6 +139,47 @@ func main() {
 		}
 		syncConfig.Providers = map[string]syncservice.RepositoryProvider{"tangled": hub.Provider()}
 		syncConfig.ProjectContext = platform.ScopeProject
+	}
+	if platform != nil && platform.Tangled != nil {
+		hooks, hookErr := platform.Hooks(hub, cipher, os.Getenv("INTERNAL_SERVICE_TOKEN"), func(ctx context.Context, project, key string) (syncservice.Job, error) {
+			return sync.Run(ctx, project, key)
+		})
+		if hookErr != nil {
+			log.Fatal(hookErr)
+		}
+		cfg.ManageTangledHook = func(ctx context.Context, account, project, action string) (any, error) {
+			base, parseErr := url.Parse(os.Getenv("WEBHOOK_BASE_URL"))
+			if parseErr != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Path != "" && base.Path != "/") {
+				return nil, errors.New("Webhook origin is not configured")
+			}
+			var value any
+			var e error
+			switch action {
+			case "get":
+				value, e = hooks.Get(ctx, account, project)
+			case "setup":
+				value, e = hooks.Setup(ctx, account, project)
+			case "rotate":
+				value, e = hooks.Rotate(ctx, account, project)
+			case "disable":
+				value, e = hooks.Disable(ctx, account, project)
+			}
+			if e != nil {
+				return nil, e
+			}
+			raw, e := json.Marshal(value)
+			if e != nil {
+				return nil, e
+			}
+			var out map[string]any
+			if e = json.Unmarshal(raw, &out); e != nil {
+				return nil, e
+			}
+			if id, ok := out["hook_id"].(string); ok && id != "" {
+				out["url"] = strings.TrimRight(base.String(), "/") + "/webhooks/tangled/" + url.PathEscape(id)
+			}
+			return out, nil
+		}
 	}
 	sync, err = syncservice.New(syncConfig)
 	if err != nil {

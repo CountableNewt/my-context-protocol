@@ -31,7 +31,21 @@
           "env": "MCP_SERVICE_URL"
         }
       ],
-      "installCommand": "cd ../.. && bun install --frozen-lockfile"
+      "installCommand": "cd ../.. && bun install --frozen-lockfile",
+      "functions": {
+        "app/api/queues/tangled-sync/route.ts": {
+          "maxDuration": 120,
+          "experimentalTriggers": [
+            {
+              "type": "queue/v2beta",
+              "topic": "tangled-repository-sync",
+              "retryAfterSeconds": 5,
+              "initialDelaySeconds": 0,
+              "maxDeliveries": 16384
+            }
+          ]
+        }
+      }
     },
     "identity": {
       "root": "services/go",
@@ -59,6 +73,12 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/webhooks/tangled/:hookId",
+      "destination": {
+        "service": "web"
+      }
+    },
     {
       "source": "/auth/:path*",
       "has": [

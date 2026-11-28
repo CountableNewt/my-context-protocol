@@ -15,6 +15,9 @@ export type XRPCCompiledSkill = { "id": string; "release_id": string; "skill_pac
 export type XRPCProposal = { "status"?: string; "pr_url"?: string; "pull_request_url"?: string; "branch"?: string; "repo_owner"?: string; "repo_name"?: string; "commit_sha"?: string; "message"?: string; "source_path"?: string; "changed"?: boolean };
 export type XRPCRequestLog = { "id": string; "project_id": string; "release_id"?: string; "timestamp": string; "client_id"?: string; "method": string; "error_code"?: string; "error_message"?: string; "latency_ms"?: number; "status": number };
 export type XRPCRepositoryConnection = { "project_id": string; "provider": string; "repo_owner": string; "repo_name": string; "default_branch": string; "auth_type": string; "webhook_id"?: string; "repository_did"?: string; "owner_did"?: string; "owner_handle"?: string; "knot_url"?: string; "github_installation_configured"?: boolean; "is_private"?: boolean; "atproto_publication_completed"?: boolean };
+export type XRPCTangledWebhookEvent = { "event_id": string; "revision": string; "status": string; "job_id"?: string; "release_id"?: string; "updated_at": string };
+export type XRPCTangledWebhook = { "hook_id"?: string; "project_id": string; "connection_id"?: string; "repository_did"?: string; "repository_full_name"?: string; "actor_did"?: string; "branch"?: string; "url"?: string; "enabled": boolean; "latest_event"?: XRPCTangledWebhookEvent };
+export type XRPCTangledWebhookSetup = { "hook_id"?: string; "project_id": string; "connection_id"?: string; "repository_did"?: string; "repository_full_name"?: string; "actor_did"?: string; "branch"?: string; "url"?: string; "enabled": boolean; "latest_event"?: XRPCTangledWebhookEvent; "secret"?: string };
 export type XRPCRepository = { "id"?: string; "owner"?: string; "owner_login"?: string; "name"?: string; "full_name"?: string; "default_branch"?: string; "html_url"?: string; "provider"?: string; "repository_did"?: string; "owner_did"?: string; "knot_url"?: string; "description"?: string; "private"?: boolean; "is_private"?: boolean; "can_write"?: boolean };
 export type XRPCSyncJob = { "job_id": string; "project_id": string; "release_id"?: string; "status": string; "error_code"?: string };
 export type XRPCAssignment = { "id"?: string; "skill_id": string; "scope": string; "activation_mode": string; "target_type": string; "target_id": string; "required": boolean; "priority": number };
@@ -80,6 +83,10 @@ export interface XRPCMethods {
   "dev.mycontextprotocol.analytics.listRequestLogs": { input: { "project_id": string; "limit"?: number; "offset"?: number }; output: { "logs": Array<XRPCRequestLog> }; method: "GET" };
   "dev.mycontextprotocol.repository.connectRepository": { input: { "project_id": string; "provider"?: string; "owner"?: string; "repo"?: string; "branch"?: string; "repo_owner"?: string; "repo_name"?: string; "default_branch"?: string; "auth_type"?: string; "token"?: string; "installation_id"?: string; "repository_did"?: string; "owner_did"?: string; "is_private"?: boolean; "migrate_from"?: { "provider": string; "repo_owner": string; "repo_name": string; "default_branch": string } }; output: XRPCRepositoryConnection; method: "POST" };
   "dev.mycontextprotocol.repository.getConnection": { input: { "project_id": string }; output: XRPCRepositoryConnection; method: "GET" };
+  "dev.mycontextprotocol.repository.getTangledWebhook": { input: { "project_id": string }; output: XRPCTangledWebhook; method: "GET" };
+  "dev.mycontextprotocol.repository.setupTangledWebhook": { input: { "project_id": string }; output: XRPCTangledWebhookSetup; method: "POST" };
+  "dev.mycontextprotocol.repository.rotateTangledWebhook": { input: { "project_id": string }; output: XRPCTangledWebhookSetup; method: "POST" };
+  "dev.mycontextprotocol.repository.disableTangledWebhook": { input: { "project_id": string }; output: XRPCTangledWebhook; method: "POST" };
   "dev.mycontextprotocol.telemetry.getUsage": { input: { "project_id": string; "window"?: string; "sort"?: string; "direction"?: string; "skill_id"?: string; "page"?: number; "page_size"?: number }; output: XRPCUsage; method: "GET" };
   "dev.mycontextprotocol.runtime.getSettings": { input: { "project_id": string }; output: XRPCSettings; method: "GET" };
   "dev.mycontextprotocol.runtime.updateSettings": { input: { "project_id": string; "telemetry_enabled"?: boolean; "telemetry_retention_days"?: number; "feedback_issue_creation_enabled"?: boolean; "provider_preferences_json"?: string; "assignments"?: Array<XRPCAssignment> }; output: XRPCSettings; method: "POST" };
@@ -158,6 +165,10 @@ export const XRPC_HTTP_METHODS = {
   "dev.mycontextprotocol.analytics.listRequestLogs": "GET",
   "dev.mycontextprotocol.repository.connectRepository": "POST",
   "dev.mycontextprotocol.repository.getConnection": "GET",
+  "dev.mycontextprotocol.repository.getTangledWebhook": "GET",
+  "dev.mycontextprotocol.repository.setupTangledWebhook": "POST",
+  "dev.mycontextprotocol.repository.rotateTangledWebhook": "POST",
+  "dev.mycontextprotocol.repository.disableTangledWebhook": "POST",
   "dev.mycontextprotocol.telemetry.getUsage": "GET",
   "dev.mycontextprotocol.runtime.getSettings": "GET",
   "dev.mycontextprotocol.runtime.updateSettings": "POST",
@@ -236,6 +247,10 @@ export const XRPC_NO_OUTPUT = {
   "dev.mycontextprotocol.analytics.listRequestLogs": false,
   "dev.mycontextprotocol.repository.connectRepository": false,
   "dev.mycontextprotocol.repository.getConnection": false,
+  "dev.mycontextprotocol.repository.getTangledWebhook": false,
+  "dev.mycontextprotocol.repository.setupTangledWebhook": false,
+  "dev.mycontextprotocol.repository.rotateTangledWebhook": false,
+  "dev.mycontextprotocol.repository.disableTangledWebhook": false,
   "dev.mycontextprotocol.telemetry.getUsage": false,
   "dev.mycontextprotocol.runtime.getSettings": false,
   "dev.mycontextprotocol.runtime.updateSettings": false,
@@ -314,6 +329,10 @@ export const XRPC_SERVICES = {
   "dev.mycontextprotocol.analytics.listRequestLogs": "control",
   "dev.mycontextprotocol.repository.connectRepository": "control",
   "dev.mycontextprotocol.repository.getConnection": "control",
+  "dev.mycontextprotocol.repository.getTangledWebhook": "control",
+  "dev.mycontextprotocol.repository.setupTangledWebhook": "control",
+  "dev.mycontextprotocol.repository.rotateTangledWebhook": "control",
+  "dev.mycontextprotocol.repository.disableTangledWebhook": "control",
   "dev.mycontextprotocol.telemetry.getUsage": "control",
   "dev.mycontextprotocol.runtime.getSettings": "control",
   "dev.mycontextprotocol.runtime.updateSettings": "control",

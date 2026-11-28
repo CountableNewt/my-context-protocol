@@ -118,6 +118,13 @@ func (h *Hub) actor(ctx context.Context, account string) (string, error) {
 	}
 	return did, nil
 }
+
+// LockRepository serializes webhook execution with native repository replacement.
+// Sync retains its independent claim/lease guards for lifecycle operations.
+func (h *Hub) LockRepository(ctx context.Context, project string) (func(), error) {
+	return h.lock(ctx, project)
+}
+
 func (h *Hub) lock(ctx context.Context, project string) (func(), error) {
 	id, err := identity.UUID()
 	if err != nil {

@@ -15,10 +15,17 @@ func TestPrivateRequestLogUpgradePreservesHistoryAndCombinesOwnerReads(t *testin
 	ctx := context.Background()
 	db := sqlitetest.New(t, "")
 	all := appschema.Registry()
-	if all[len(all)-1].Version != "020_private_request_logs" {
+	start := -1
+	for i, migration := range all {
+		if migration.Version == "020_private_request_logs" {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
 		t.Fatal("test must upgrade from the pre-private-log schema")
 	}
-	if err := migrations.Apply(ctx, db, migrations.Options{Initialize: true, Additions: all[:len(all)-1]}); err != nil {
+	if err := migrations.Apply(ctx, db, migrations.Options{Initialize: true, Additions: all[:start]}); err != nil {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{

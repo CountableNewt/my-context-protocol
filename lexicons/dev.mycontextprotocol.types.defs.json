@@ -602,6 +602,118 @@
         "auth_type"
       ]
     },
+    "tangledWebhookEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "release_id": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "revision",
+        "status",
+        "updated_at"
+      ]
+    },
+    "tangledWebhook": {
+      "type": "object",
+      "properties": {
+        "hook_id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
+        "repository_did": {
+          "type": "string"
+        },
+        "repository_full_name": {
+          "type": "string"
+        },
+        "actor_did": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "latest_event": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        }
+      },
+      "required": [
+        "project_id",
+        "enabled"
+      ]
+    },
+    "tangledWebhookSetup": {
+      "type": "object",
+      "properties": {
+        "hook_id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
+        "repository_did": {
+          "type": "string"
+        },
+        "repository_full_name": {
+          "type": "string"
+        },
+        "actor_did": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "latest_event": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        },
+        "secret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "enabled"
+      ]
+    },
     "repository": {
       "type": "object",
       "properties": {

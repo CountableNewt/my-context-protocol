@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/atplatform"
@@ -60,6 +61,7 @@ func main() {
 	}
 	config := syncservice.Config{DiagnoseFailure: providerhub.SyncFailureDiagnostic, Store: syncservice.SQLStore{DB: appDB}, Fetcher: reposync.Fetcher{}, DecryptToken: cipher.Decrypt, InstallationToken: app.InstallationToken, InternalToken: os.Getenv("INTERNAL_SERVICE_TOKEN"), WebhookSecret: os.Getenv("GITHUB_APP_WEBHOOK_SECRET")}
 	var service *syncservice.Service
+	var repositoryHub *providerhub.Hub
 	if platform != nil {
 		hub, e := platform.Repositories(app.ConnectRepository, app.Writeback, func(ctx context.Context, pid string) (map[string]any, error) {
 			if service == nil {
@@ -70,6 +72,7 @@ func main() {
 		if e != nil {
 			log.Fatal(e)
 		}
+		repositoryHub = hub
 		config.Providers = map[string]syncservice.RepositoryProvider{"tangled": hub.Provider()}
 		config.ProjectContext = platform.ScopeProject
 	}
@@ -79,6 +82,20 @@ func main() {
 	}
 	syncHandler = service
 	handler := newSyncRouter(service, app)
+	if platform != nil && platform.Tangled != nil {
+		hooks, e := platform.Hooks(repositoryHub, cipher, config.InternalToken, service.Run)
+		if e != nil {
+			log.Fatal(e)
+		}
+		prior := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/internal/tangled-hooks/") {
+				hooks.ServeHTTP(w, r)
+				return
+			}
+			prior.ServeHTTP(w, r)
+		})
+	}
 	verifier, err := xrpcauth.FromEnvironment(db, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

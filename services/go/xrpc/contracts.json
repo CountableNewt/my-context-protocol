@@ -604,6 +604,118 @@
             "auth_type"
           ]
         },
+        "tangledWebhookEvent": {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "release_id": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_id",
+            "revision",
+            "status",
+            "updated_at"
+          ]
+        },
+        "tangledWebhook": {
+          "type": "object",
+          "properties": {
+            "hook_id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "connection_id": {
+              "type": "string"
+            },
+            "repository_did": {
+              "type": "string"
+            },
+            "repository_full_name": {
+              "type": "string"
+            },
+            "actor_did": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "latest_event": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+            }
+          },
+          "required": [
+            "project_id",
+            "enabled"
+          ]
+        },
+        "tangledWebhookSetup": {
+          "type": "object",
+          "properties": {
+            "hook_id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "connection_id": {
+              "type": "string"
+            },
+            "repository_did": {
+              "type": "string"
+            },
+            "repository_full_name": {
+              "type": "string"
+            },
+            "actor_did": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "latest_event": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+            },
+            "secret": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "enabled"
+          ]
+        },
         "repository": {
           "type": "object",
           "properties": {
@@ -3424,6 +3536,219 @@
             "schema": {
               "type": "ref",
               "ref": "dev.mycontextprotocol.types.defs#repositoryConnection"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.getTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.getTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.setupTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.setupTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.rotateTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.rotateTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook/rotate. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.disableTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.disableTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
             }
           }
         }
@@ -7667,6 +7992,10 @@
               "lxm": [
                 "dev.mycontextprotocol.repository.connectRepository",
                 "dev.mycontextprotocol.repository.getConnection",
+                "dev.mycontextprotocol.repository.getTangledWebhook",
+                "dev.mycontextprotocol.repository.setupTangledWebhook",
+                "dev.mycontextprotocol.repository.rotateTangledWebhook",
+                "dev.mycontextprotocol.repository.disableTangledWebhook",
                 "dev.mycontextprotocol.repository.syncRepository",
                 "dev.mycontextprotocol.repository.listRepositories",
                 "dev.mycontextprotocol.repository.getSyncJob",
@@ -8459,6 +8788,106 @@
       "output": {
         "type": "ref",
         "ref": "dev.mycontextprotocol.types.defs#repositoryConnection"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.getTangledWebhook",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.setupTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.rotateTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/tangled-webhook/rotate",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.disableTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "DELETE",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
       }
     },
     {
