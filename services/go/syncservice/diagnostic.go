@@ -3,6 +3,8 @@ package syncservice
 import (
 	"context"
 	"errors"
+
+	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 )
 
 var ErrUnresolvedRevision = errors.New("provider did not resolve an immutable revision")
@@ -36,6 +38,10 @@ func (e *FailureError) HTTPStatus() int {
 		}
 	}
 	switch {
+	case errors.Is(e.Cause, domainrecords.ErrAuditInvalid):
+		return 503
+	case errors.Is(e.Cause, domainrecords.ErrConsent), errors.Is(e.Cause, domainrecords.ErrChanged), errors.Is(e.Cause, domainrecords.ErrNotMigrated), errors.Is(e.Cause, domainrecords.ErrPending):
+		return 409
 	case errors.Is(e.Cause, ErrBusy), errors.Is(e.Cause, ErrUnsupported):
 		return 409
 	case errors.Is(e.Cause, ErrNotFound):
@@ -62,6 +68,16 @@ func (s *Service) failureDiagnostic(phase string, cause error) FailureDiagnostic
 		d.ReasonCode = "SyncFailure"
 	}
 	switch {
+	case errors.Is(cause, domainrecords.ErrAuditInvalid):
+		d.ReasonCode = "CanonicalRecordsInvalid"
+	case errors.Is(cause, domainrecords.ErrConsent):
+		d.ReasonCode = "PublicationConsentRequired"
+	case errors.Is(cause, domainrecords.ErrChanged):
+		d.ReasonCode = "CanonicalProjectChanged"
+	case errors.Is(cause, domainrecords.ErrNotMigrated):
+		d.ReasonCode = "CanonicalMigrationRequired"
+	case errors.Is(cause, domainrecords.ErrPending):
+		d.ReasonCode = "CanonicalPublicationPending"
 	case errors.Is(cause, ErrUnresolvedRevision):
 		d.ReasonCode = "ImmutableRevisionUnresolved"
 	case errors.Is(cause, ErrBusy):

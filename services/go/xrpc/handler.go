@@ -74,6 +74,8 @@ type Error struct {
 	Code              string
 	Message           string
 	RetryAfterSeconds int
+	// Details is reviewed application context; callers must never supply raw provider errors.
+	Details any
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -164,7 +166,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if public.Status == 429 && public.RetryAfterSeconds > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(public.RetryAfterSeconds))
 			}
-			failure(w, public.Status, public.Code, public.Message)
+			if public.Details != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(public.Status)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": public.Code, "message": public.Message, "details": public.Details})
+			} else {
+				failure(w, public.Status, public.Code, public.Message)
+			}
 		} else {
 			failure(w, 503, "ServiceUnavailable", "Service temporarily unavailable")
 		}
