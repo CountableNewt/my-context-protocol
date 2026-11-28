@@ -153,6 +153,25 @@ export async function connectRepo(
   return api.post<RepoConnection>(`/projects/${projectId}/connect-repo`, data);
 }
 
+export type TangledWebhookRegistrationState = "registered" | "authorization_required" | "spindle_required" | "permission_denied" | "pending" | "failed" | "unregistered" | "disabled";
+
+export interface TangledWebhookStatus {
+  project_id: string;
+  enabled: boolean;
+  registration_state?: TangledWebhookRegistrationState;
+  registration_error?: string;
+  remote_hook_id?: string;
+  spindle_did?: string;
+}
+
+export async function fetchTangledWebhookStatus(projectId: string): Promise<TangledWebhookStatus> {
+  return api.get<TangledWebhookStatus>(`/projects/${projectId}/tangled-webhook`);
+}
+
+export async function ensureTangledWebhook(projectId: string): Promise<TangledWebhookStatus> {
+  return api.post<TangledWebhookStatus>(`/projects/${projectId}/tangled-webhook`);
+}
+
 export interface SyncProgress { status: string; id?: string; release_id?: string }
 export async function triggerSync(projectId: string): Promise<SyncProgress | void> {
   return api.post<SyncProgress | void>(`/projects/${projectId}/sync`);

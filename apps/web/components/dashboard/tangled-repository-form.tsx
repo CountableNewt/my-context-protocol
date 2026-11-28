@@ -20,13 +20,14 @@ export function TangledRepositoryForm({ projectId, onConnected, migrateFrom, dis
   const [branch, setBranch] = useState("main");
   const [privateRepo, setPrivateRepo] = useState(false);
   const client = useQueryClient();
-  const mutation = useMutation({ mutationFn: () => connectRepo(projectId, { provider: "tangled", owner: owner.trim(), repo: name.trim(), branch: branch.trim(), is_private: privateRepo, ...(migrateFrom ? { migrate_from: migrateFrom } : {}) }), onMutate: () => onPendingChange?.(true), onSettled: () => onPendingChange?.(false), onSuccess: () => { void client.invalidateQueries({ queryKey: ["repo-connection", projectId] }); void client.invalidateQueries({ queryKey: ["project", projectId] }); void client.invalidateQueries({ queryKey: ["projects"] }); onConnected(); } });
+  const mutation = useMutation({ mutationFn: () => connectRepo(projectId, { provider: "tangled", owner: owner.trim(), repo: name.trim(), branch: branch.trim(), is_private: privateRepo, ...(migrateFrom ? { migrate_from: migrateFrom } : {}) }), onMutate: () => { sessionStorage.setItem(`tangled-auto-setup:${projectId}`, "pending"); onPendingChange?.(true); }, onError: () => sessionStorage.removeItem(`tangled-auto-setup:${projectId}`), onSettled: () => onPendingChange?.(false), onSuccess: () => { void client.invalidateQueries({ queryKey: ["repo-connection", projectId] }); void client.invalidateQueries({ queryKey: ["project", projectId] }); void client.invalidateQueries({ queryKey: ["projects"] }); onConnected(); } });
   if (account.isPending) return <p role="status">Checking ATProto identity…</p>;
   if (account.isError) return <p role="alert">Could not check your identity. <Button onClick={() => account.refetch()}>Retry identity check</Button></p>;
   if (!linked) return <p>Connect an ATProto identity in <a className="underline" href="/account">Account settings</a> before using Tangled.</p>;
   const rows = repositories.data?.pages.flatMap((page) => page.repositories) ?? [];
   return <div className="space-y-4">
     <p className="text-muted-foreground text-sm">Choose a public repository or enter its exact owner DID and name. Private access is verified with your linked account.</p>
+    <p className="text-muted-foreground text-sm">Automatic sync is set up when you connect. If your linked account needs authorization, you can finish it after connecting.</p>
     <Label htmlFor="tangled-selection">Public Tangled repositories</Label>
     <div className="relative">
     <select id="tangled-selection" className="h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-background py-2 pl-3 pr-10 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={rows.find((row) => row.owner_did === owner && row.name === name)?.repository_did ?? ""} onChange={(event) => { const row = rows.find((r) => r.repository_did === event.target.value); if (row) { onDestinationChange?.(); setOwner(row.owner_did); setName(row.name); setBranch(row.default_branch || "main"); setPrivateRepo(false); } }}>
