@@ -316,15 +316,12 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		emit(map[string]any{"name": "MyContextCLI", "version": version})
 		return nil
 	}
-	if o.Get("help") != "" || name == "" || o.Words[0] == "help" {
-		prefix := strings.TrimSpace(strings.TrimPrefix(name, "help"))
-		fmt.Fprint(output, "MyContextCLI — agent-friendly MyContextProtocol CLI\n\nUsage: myctx <group> <command> [flags]\nHosted service: https://mycontextprotocol.dev\n\nAuthentication: auth login [--provider github|atproto] [--handle HANDLE_OR_DID] [--service-did DID] [--no-browser] | auth login --session-stdin | auth status | auth logout\nConfiguration: config show | config set --url ORIGIN [--project ID]\nDiscovery: commands (JSON) | api operations (JSON) | help\nRaw API: api METHOD /path [--data JSON|@file|-] [--query key=value]\nRaw XRPC: xrpc NSID [--data JSON|@file|-] [--query key=value]\nTenant runtime: tenant <command> --tenant-url ORIGIN [--tenant-key KEY | --tenant-token TOKEN]\nTenant environment: MYCTX_TENANT_URL, MYCTX_TENANT_KEY, MYCTX_TENANT_TOKEN\n\nGlobal flags: --url ORIGIN --web-url ORIGIN --profile NAME --config FILE --project ID --timeout 30s --compact --json\nRequest flags: --id ID --release-id ID --compiled-skill-id ID --key-id ID\n               --data JSON|@file|- --set field=JSON --query key=value (repeatable)\nEnvironment: MYCTX_URL, MYCTX_PROFILE, MYCTX_CONFIG, MYCTX_PROJECT, MYCTX_SESSION, MYCTX_TOKEN, MYCTX_SERVICE_DID (legacy CONTEXT_* also supported)\n\nCommands:\n")
-		for _, op := range discoverOperations() {
-			if prefix == "" || op.Name == prefix || strings.HasPrefix(op.Name, prefix+" ") {
-				fmt.Fprintf(output, "  %-28s %s\n", op.Name, op.Description)
-			}
+	if o.Get("help") != "" || name == "" || o.Words[0] == "help" || isHelpGroup(o.Words) {
+		path := o.Words
+		if len(path) > 0 && path[0] == "help" {
+			path = path[1:]
 		}
-		return nil
+		return writeHelp(output, path)
 	}
 	if name == "commands" || name == "api operations" {
 		emit(discoverOperations())

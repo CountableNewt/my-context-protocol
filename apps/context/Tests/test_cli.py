@@ -67,7 +67,8 @@ class CLITests(unittest.TestCase):
         self.assertNotIn("billing portal", result.stdout)
         for args in [("help",), ("projects", "--help"), ("--version",)]:
             self.assertEqual(self.run_cli(*args).returncode, 0)
-        self.assertIn("projects get", self.run_cli("help", "projects").stdout)
+        self.assertIn("Usage: myctx projects <command>", self.run_cli("help", "projects").stdout)
+        self.assertIn("  get ", self.run_cli("help", "projects").stdout)
         self.assertNotIn("billing checkout", self.run_cli("help", "projects").stdout)
 
     def test_named_operations_match_xrpc_contracts(self):

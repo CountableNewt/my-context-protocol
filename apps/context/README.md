@@ -149,6 +149,12 @@ a credential is present without exposing its value.
 
 ## Agent discovery and requests
 
+Help follows the command arguments: `myctx` lists top-level categories, `myctx
+auth` lists only authentication commands, and `myctx auth me --help` describes
+that command. `myctx help auth` and `myctx auth --help` show the same scoped help.
+Help works offline without a configured profile. Use `myctx commands` for the
+complete machine-readable operation registry.
+
 ```sh
 myctx help
 myctx projects --help
