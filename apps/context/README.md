@@ -7,7 +7,7 @@ for structured errors in agent scripts. It uses Go and the pinned Indigo SDK for
 
 ## Install
 
-The Homebrew formula lives in this monorepo. Once the release is published:
+The Homebrew formula lives in this monorepo:
 
 ```sh
 brew tap mycontextprotocol/tap https://tangled.org/samclemente.me/my-context-protocol
@@ -20,6 +20,10 @@ through `/cli/download/vVERSION/OS/ARCH` on `https://mycontextprotocol.dev`.
 `https://mycontextprotocol.dev/cli/latest` returns the current release manifest.
 Homebrew pins each archive's SHA-256; downloads redirect directly to the public
 release store. The tap uses this repository's root `Formula/` directory.
+
+An earlier source install in `~/.local/bin` can precede Homebrew on `PATH`.
+Preserve that executable as a backup before switching it to Homebrew's stable
+`opt/myctx/bin/myctx` path; do not link to a versioned Cellar directory.
 
 For a local source build:
 
@@ -311,6 +315,13 @@ use upload credentials. Verify `/cli/latest`, all archive digests, `brew install
 and `brew test` before considering the release complete. Publishing remains an
 explicit operator action and can run from an authenticated CI job using the same
 commands; commits to application code do not automatically publish a CLI release.
+
+The first public release is `0.1.0`, built from the exact CLI source tagged
+`myctx-v0.1.0`. Full monorepo CI passed. Public manifest and archive checksums were
+verified for all four platforms; Homebrew tapped this Tangled monorepo, installed
+the Apple Silicon package and passed `brew test`. Linux and Intel archives were
+cross-compiled and their hosted bytes verified, without claiming native runtime
+acceptance on those platforms.
 
 ```sh
 make check
