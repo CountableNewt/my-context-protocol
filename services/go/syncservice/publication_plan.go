@@ -305,23 +305,26 @@ func (s SQLStore) ResumePublication(ctx context.Context, project string, now tim
 		return p.Job, true, errors.Join(ErrPending, err)
 	}
 	if len(chunk.Rows) != 1 || len(chunk.Rows[0]) != 1 || chunk.Rows[0][0].Type != "blob" || chunk.Rows[0][0].Base64 == nil {
-		return s.abortPublication(ctx, p, "publication_plan_corrupt", now)
+		return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationChunkTypeInvalid")
 	}
 	raw, err := base64.StdEncoding.DecodeString(*chunk.Rows[0][0].Base64)
-	if err != nil || len(raw) > maxPlanChunkBytes {
-		return s.abortPublication(ctx, p, "publication_plan_corrupt", now)
+	if err != nil {
+		return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationChunkBase64Invalid")
+	}
+	if len(raw) > maxPlanChunkBytes {
+		return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationChunkSizeInvalid")
 	}
 	sum := sha256.Sum256(raw)
 	if hex.EncodeToString(sum[:]) != p.Hashes[p.Next] {
-		return s.abortPublication(ctx, p, "publication_plan_corrupt", now)
+		return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationChunkChecksumMismatch")
 	}
 	var statements []turso.Statement
 	if json.Unmarshal(raw, &statements) != nil || len(statements) == 0 || len(statements) > 32 {
-		return s.abortPublication(ctx, p, "publication_plan_corrupt", now)
+		return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationChunkJSONInvalid")
 	}
 	for _, statement := range statements {
 		if !validPublicationStatement(statement) {
-			return s.abortPublication(ctx, p, "publication_plan_corrupt", now)
+			return s.abortPublication(ctx, p, "publication_plan_corrupt", now, "PublicationStatementInvalid")
 		}
 	}
 	final := p.Next+1 == p.Count
@@ -378,7 +381,7 @@ func (s SQLStore) ResumeClaim(ctx context.Context, c Connection, job Job, now ti
 	return nil
 }
 
-func (s SQLStore) abortPublication(ctx context.Context, p publicationPlan, code string, now time.Time) (Job, bool, error) {
+func (s SQLStore) abortPublication(ctx context.Context, p publicationPlan, code string, now time.Time, detail ...string) (Job, bool, error) {
 	_, err := s.DB.Batch(ctx, []turso.Statement{
 		stmt("UPDATE sync_jobs SET status='failed',error_code=?,updated_at=? WHERE id=? AND release_id=?", turso.Text(code), turso.Integer(now.Unix()), turso.Text(p.Job.ID), turso.Text(p.Job.ReleaseID)),
 		stmt("UPDATE releases SET status='failed',error_summary=? WHERE id=?", turso.Text(code), turso.Text(p.Job.ReleaseID)),
@@ -390,5 +393,9 @@ func (s SQLStore) abortPublication(ctx context.Context, p publicationPlan, code 
 	}
 	p.Job.Status = "failed"
 	p.Job.ErrorCode = code
-	return p.Job, true, errors.Join(ErrInvalid, errors.New(code))
+	reason := publicationReason(code, "PublicationFailure")
+	if len(detail) > 0 {
+		reason = detail[0]
+	}
+	return p.Job, true, &PublicationError{Code: code, ReasonCode: reason}
 }

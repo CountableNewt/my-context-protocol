@@ -28,6 +28,27 @@ type Value struct {
 	Base64 *string `json:"base64,omitempty"`
 }
 
+// Hrana servers emit unpadded standard base64. Normalize response blobs so
+// snapshots and publication recovery share one encoding without changing numbers.
+func normalizeBlob(v *Value) error {
+	if v.Type != "blob" {
+		return nil
+	}
+	if v.Base64 == nil || strings.ContainsAny(*v.Base64, "\r\n\t ") {
+		return errors.New("invalid Turso blob encoding")
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(*v.Base64)
+	if err != nil {
+		raw, err = base64.RawStdEncoding.Strict().DecodeString(*v.Base64)
+	}
+	if err != nil {
+		return errors.New("invalid Turso blob encoding")
+	}
+	encoded := base64.StdEncoding.EncodeToString(raw)
+	v.Base64 = &encoded
+	return nil
+}
+
 func Text(value string) Value   { return Value{Type: "text", Value: value} }
 func Integer(value int64) Value { return Value{Type: "integer", Value: fmt.Sprint(value)} }
 func Blob(value []byte) Value {
@@ -207,6 +228,18 @@ func decodeBatch(raw json.RawMessage, count, requiredThrough int) ([]*Result, er
 		}
 		if result.Results[i] == nil {
 			return nil, fmt.Errorf("Turso transaction step %d did not execute", i)
+		}
+	}
+	for _, result := range result.Results {
+		if result == nil {
+			continue
+		}
+		for _, row := range result.Rows {
+			for i := range row {
+				if err := normalizeBlob(&row[i]); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	return result.Results, nil

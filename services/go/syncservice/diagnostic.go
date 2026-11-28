@@ -7,6 +7,13 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 )
 
+// PublicationError preserves a reviewed publication failure across Publish,
+// whose signature cannot return the aborted job.
+type PublicationError struct{ Code, ReasonCode string }
+
+func (e *PublicationError) Error() string { return e.Code }
+func (e *PublicationError) Unwrap() error { return ErrInvalid }
+
 var ErrUnresolvedRevision = errors.New("provider did not resolve an immutable revision")
 
 // FailureDiagnostic contains reviewed codes, never arbitrary provider messages.
@@ -94,6 +101,10 @@ func (s *Service) failureDiagnostic(phase string, cause error) FailureDiagnostic
 		d.ReasonCode = "SyncTimeout"
 	case errors.Is(cause, context.Canceled):
 		d.ReasonCode = "SyncCanceled"
+	}
+	var publication *PublicationError
+	if errors.As(cause, &publication) {
+		d.ReasonCode = publication.ReasonCode
 	}
 	d.Phase = phase
 	return d

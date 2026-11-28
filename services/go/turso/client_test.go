@@ -1,7 +1,9 @@
 package turso
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,35 @@ import (
 )
 
 const emptyResult = `{"cols":[],"rows":[],"affected_row_count":0,"last_insert_rowid":null}`
+
+func TestExecuteNormalizesHranaUnpaddedBlobs(t *testing.T) {
+	for _, data := range [][]byte{{}, {0xff}, {0xff, 0xee}, {0xff, 0xee, 0xdd}, []byte("publication-plan")} {
+		for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+			encoded := encoding.EncodeToString(data)
+			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, wireResult("execute", fmt.Sprintf(`{"cols":[],"rows":[[{"type":"blob","base64":%q}]],"affected_row_count":0}`, encoded)))
+			})
+			result, err := client.Execute(context.Background(), Statement{SQL: "SELECT payload", WantRows: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			blob := result.Rows[0][0]
+			raw, err := base64.StdEncoding.Strict().DecodeString(*blob.Base64)
+			if err != nil || !bytes.Equal(raw, data) || *blob.Base64 != base64.StdEncoding.EncodeToString(data) {
+				t.Fatalf("blob did not retain exact bytes: %+v %v", blob, err)
+			}
+		}
+	}
+}
+
+func TestBlobNormalizationRejectsMalformedInput(t *testing.T) {
+	for _, raw := range []string{`{"type":"blob"}`, `{"type":"blob","base64":"a"}`, `{"type":"blob","base64":"_w"}`, `{"type":"blob","base64":"Zh"}`, `{"type":"blob","base64":"Zg="}`, `{"type":"blob","base64":"Zg\n"}`} {
+		var value Value
+		if err := json.Unmarshal([]byte(raw), &value); err == nil && normalizeBlob(&value) == nil {
+			t.Fatalf("accepted malformed blob: %s", raw)
+		}
+	}
+}
 
 func wireResult(kind, result string) string {
 	if kind == "execute" {
