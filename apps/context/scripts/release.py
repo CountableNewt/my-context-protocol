@@ -113,7 +113,7 @@ def build(version, source_commit, output, repo=REPOSITORY):
                     "source_commit": source_commit, "artifacts": []}
         for goos, arch in PLATFORMS:
             binary = temporary / "myctx"
-            environment = dict(os.environ, GOOS=goos, GOARCH=arch, CGO_ENABLED="0", GOFLAGS="")
+            environment = dict(os.environ, GOOS=goos, GOARCH=arch, CGO_ENABLED="0", GOFLAGS="", GOWORK="off")
             subprocess.run([os.environ.get("GO", "go"), "build", "-trimpath", "-buildvcs=false",
                             "-ldflags", f"-s -w -buildid= -X main.version={version}",
                             "-o", str(binary), "."], cwd=source / "apps/context", env=environment, check=True)

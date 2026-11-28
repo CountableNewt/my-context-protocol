@@ -135,6 +135,7 @@ from pathlib import Path
 assert Path('main.go').read_text() == 'committed'
 assert os.environ['CGO_ENABLED'] == '0'
 assert os.environ['GOFLAGS'] == ''
+assert os.environ['GOWORK'] == 'off'
 assert '-trimpath' in sys.argv and '-buildvcs=false' in sys.argv
 assert 'main.version=0.1.0' in sys.argv[sys.argv.index('-ldflags')+1]
 Path(sys.argv[sys.argv.index('-o')+1]).write_bytes((os.environ['GOOS']+os.environ['GOARCH']).encode())
