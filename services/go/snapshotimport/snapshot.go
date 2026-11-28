@@ -79,7 +79,7 @@ func Export(ctx context.Context, source, output string) (*Snapshot, error) {
 	name := temporary.Name()
 	defer os.Remove(name)
 	cmd := exec.CommandContext(ctx, "python3", "-c", exportScript, source)
-	allowed, e := ownedSchema()
+	_, allowed, e := ownedSchemaDefinitions()
 	if e != nil {
 		temporary.Close()
 		return nil, e

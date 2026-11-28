@@ -316,7 +316,7 @@ func checkOwnedSchema(schema map[string]string) error {
 	if e := checkBaselineSubset(schema); e != nil {
 		return e
 	}
-	expected, e := ownedSchema()
+	_, expected, e := ownedSchemaDefinitions()
 	if e != nil {
 		return e
 	}
@@ -324,8 +324,12 @@ func checkOwnedSchema(schema map[string]string) error {
 		if name == "accounts" && normalizedCreate(actual) == normalizedCreate(migrations.AccountIdentityDDL) {
 			continue
 		}
-		ddl, ok := expected[name]
-		if !ok || normalizedCreate(actual) != normalizedCreate(ddl) {
+		definitions, ok := expected[name]
+		matches := false
+		for _, ddl := range definitions {
+			matches = matches || normalizedCreate(actual) == normalizedCreate(ddl)
+		}
+		if !ok || !matches {
 			return errors.New("destination contains an unknown or altered schema object")
 		}
 	}
