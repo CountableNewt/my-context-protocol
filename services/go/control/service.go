@@ -16,6 +16,7 @@ import (
 
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"github.com/CountableNewt/my-context-protocol/services/go/session"
+	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 	"github.com/CountableNewt/my-context-protocol/services/go/xrpc"
 )
@@ -144,6 +145,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			HTTPPayload() any
 		}); ok && public.HTTPStatus() >= 400 && public.HTTPStatus() < 500 {
 			value = public.HTTPPayload()
+		}
+		// Sync diagnostics contain only reviewed codes and correlation IDs, including
+		// for upstream failures. Keep other server errors behind the generic message.
+		var syncFailure *syncservice.FailureError
+		if errors.As(err, &syncFailure) {
+			status = syncFailure.HTTPStatus()
+			value = syncFailure.HTTPPayload()
 		}
 	}
 	if status == 0 {

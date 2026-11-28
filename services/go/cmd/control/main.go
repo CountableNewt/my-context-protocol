@@ -105,7 +105,7 @@ func main() {
 	cfg.ReadSource = github.ReadSource
 	var sync *syncservice.Service
 	var hub *providerhub.Hub
-	syncConfig := syncservice.Config{Store: syncservice.SQLStore{DB: appDB}, DecryptToken: cipher.Decrypt, InstallationToken: github.InstallationToken, WorkTimeout: 70 * time.Second}
+	syncConfig := syncservice.Config{DiagnoseFailure: providerhub.SyncFailureDiagnostic, Store: syncservice.SQLStore{DB: appDB}, DecryptToken: cipher.Decrypt, InstallationToken: github.InstallationToken, WorkTimeout: 70 * time.Second}
 	if platform != nil {
 		hub, err = platform.Repositories(github.ConnectRepository, github.Writeback, func(ctx context.Context, pid string) (map[string]any, error) {
 			if sync == nil {
@@ -150,6 +150,10 @@ func main() {
 	}
 	cfg.Sync = func(ctx context.Context, pid string) (map[string]any, error) {
 		result, e := sync.SyncProject(ctx, pid)
+		var failure *syncservice.FailureError
+		if errors.As(e, &failure) {
+			return result, failure
+		}
 		switch {
 		case errors.Is(e, syncservice.ErrPending):
 			return result, nil

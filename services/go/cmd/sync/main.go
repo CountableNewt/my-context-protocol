@@ -11,6 +11,7 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/atplatform"
 	"github.com/CountableNewt/my-context-protocol/services/go/githubapp"
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
+	"github.com/CountableNewt/my-context-protocol/services/go/providerhub"
 	"github.com/CountableNewt/my-context-protocol/services/go/reposync"
 	"github.com/CountableNewt/my-context-protocol/services/go/security"
 	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
@@ -57,7 +58,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	config := syncservice.Config{Store: syncservice.SQLStore{DB: appDB}, Fetcher: reposync.Fetcher{}, DecryptToken: cipher.Decrypt, InstallationToken: app.InstallationToken, InternalToken: os.Getenv("INTERNAL_SERVICE_TOKEN"), WebhookSecret: os.Getenv("GITHUB_APP_WEBHOOK_SECRET")}
+	config := syncservice.Config{DiagnoseFailure: providerhub.SyncFailureDiagnostic, Store: syncservice.SQLStore{DB: appDB}, Fetcher: reposync.Fetcher{}, DecryptToken: cipher.Decrypt, InstallationToken: app.InstallationToken, InternalToken: os.Getenv("INTERNAL_SERVICE_TOKEN"), WebhookSecret: os.Getenv("GITHUB_APP_WEBHOOK_SECRET")}
 	var service *syncservice.Service
 	if platform != nil {
 		hub, e := platform.Repositories(app.ConnectRepository, app.Writeback, func(ctx context.Context, pid string) (map[string]any, error) {
