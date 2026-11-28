@@ -27,18 +27,19 @@ def validate_version(version):
     return version
 
 
-def archive(binary):
+def archive(binary, license_bytes):
     """Normalize every archive field so the same binary has the same checksum."""
     output = io.BytesIO()
     with gzip.GzipFile(fileobj=output, mode="wb", filename="", mtime=0) as compressed:
         with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-            entry = tarfile.TarInfo("myctx")
-            entry.size = len(binary)
-            entry.mode = 0o755
-            entry.mtime = 0
-            entry.uid = entry.gid = 0
-            entry.uname = entry.gname = ""
-            tar.addfile(entry, io.BytesIO(binary))
+            for name, contents, mode in (("myctx", binary, 0o755), ("LICENSE", license_bytes, 0o644)):
+                entry = tarfile.TarInfo(name)
+                entry.size = len(contents)
+                entry.mode = mode
+                entry.mtime = 0
+                entry.uid = entry.gid = 0
+                entry.uname = entry.gname = ""
+                tar.addfile(entry, io.BytesIO(contents))
     return output.getvalue()
 
 
@@ -79,8 +80,13 @@ def verify_files(manifest, directory):
             raise ValueError("release archive does not match its manifest")
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
             entries = tar.getmembers()
-            if len(entries) != 1 or entries[0].name != "myctx" or not entries[0].isfile() or entries[0].mode != 0o755:
-                raise ValueError("release archive must contain only the executable myctx")
+            expected = {"myctx": 0o755, "LICENSE": 0o644}
+            if (len(entries) != 2 or {entry.name for entry in entries} != set(expected)
+                    or any(not entry.isfile() or entry.mode != expected[entry.name] for entry in entries)):
+                raise ValueError("release archive must contain only myctx and LICENSE with their expected permissions")
+            notice = tar.extractfile("LICENSE").read()
+            if not notice.startswith(b"MIT License\n") or b"Permission is hereby granted" not in notice:
+                raise ValueError("release archive must retain the source MIT license notice")
 
 
 def build(version, source_commit, output, repo=REPOSITORY):
@@ -98,7 +104,7 @@ def build(version, source_commit, output, repo=REPOSITORY):
         source = temporary / "source"
         source.mkdir()
         # Build the exact committed CLI, never dirty files from the caller's checkout.
-        raw = subprocess.check_output(["git", "archive", source_commit, "apps/context"], cwd=repo)
+        raw = subprocess.check_output(["git", "archive", source_commit, "apps/context", "LICENSE"], cwd=repo)
         with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
             tar.extractall(source, filter="data")
         release = temporary / "release"
@@ -111,7 +117,7 @@ def build(version, source_commit, output, repo=REPOSITORY):
             subprocess.run([os.environ.get("GO", "go"), "build", "-trimpath", "-buildvcs=false",
                             "-ldflags", f"-s -w -buildid= -X main.version={version}",
                             "-o", str(binary), "."], cwd=source / "apps/context", env=environment, check=True)
-            compressed = archive(binary.read_bytes())
+            compressed = archive(binary.read_bytes(), (source / "LICENSE").read_bytes())
             filename = f"myctx_{version}_{goos}_{arch}.tar.gz"
             (release / filename).write_bytes(compressed)
             manifest["artifacts"].append({"os": goos, "arch": arch, "filename": filename,
@@ -142,7 +148,7 @@ def formula(manifest, base_url):
             lines.extend([f"    on_{ruby_arch} do", f'      url "{base_url}/cli/download/v{version}/{goos}/{arch}"',
                           f'      sha256 "{item["sha256"]}"', "    end"])
         lines.extend(["  end", ""])
-    lines.extend(["  def install", '    bin.install "myctx"', "  end", "", "  test do",
+    lines.extend(["  def install", '    bin.install "myctx"', '    pkgshare.install "LICENSE"', "  end", "", "  test do",
                   '    assert_match "\\\"version\\\": \\\"#{version}\\\"", shell_output("#{bin}/myctx --version")',
                   "  end", "end", ""])
     return "\n".join(lines)
