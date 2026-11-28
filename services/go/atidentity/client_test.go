@@ -78,6 +78,23 @@ func TestDynamicRepositoryAudiencesStayBoundToReviewedMethods(t *testing.T) {
 	}
 }
 
+func TestDynamicWebhookAudiencesAcceptOnlyExactReviewedMethods(t *testing.T) {
+	for _, method := range []string{"org.tangled.repo.getRepo", "org.tangled.webhook.createWebhook", "org.tangled.webhook.listWebhooks", "org.tangled.webhook.updateWebhook", "org.tangled.webhook.deleteWebhook"} {
+		config := testClientConfig(t)
+		config.ServiceAuth = []ServicePermission{{Audience: "*", Method: method}}
+		if _, _, err := NewClient(config, oauth.NewMemStore()); err != nil {
+			t.Fatalf("reviewed method rejected %s: %v", method, err)
+		}
+	}
+	for _, method := range []string{"org.tangled.repo.getRepoOther", "org.tangled.webhook.*", "org.tangled.webhook.createWebhookOther", "org.tangled.webhook.listWebhookDeliveries", "org.tangled.webhook.retryWebhookDelivery", "com.atproto.repo.deleteRecord"} {
+		config := testClientConfig(t)
+		config.ServiceAuth = []ServicePermission{{Audience: "*", Method: method}}
+		if _, _, err := NewClient(config, oauth.NewMemStore()); err == nil {
+			t.Fatalf("unreviewed method accepted: %s", method)
+		}
+	}
+}
+
 func TestClientRejectsUnsafeConfiguration(t *testing.T) {
 	for _, test := range []struct {
 		name   string

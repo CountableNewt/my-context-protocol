@@ -11,9 +11,8 @@ Queue publication before acknowledging a push. Queue messages contain only event
 IDs. Provider locking, lifecycle and current actor/repository/branch checks
 prevent stale hooks from operating after reconnection or revocation.
 
-The owner API/CLI supports setup, status, explicit rotation and disable. Setup
-returns the new signing secret once. It does not expand the platform's OAuth
-grants or register an external hook without owner action. Operational instructions
+The initial owner API/CLI supported manual configuration. The follow-up below
+replaces manual registration with automatic owner-authorized provisioning. Operational instructions
 are in [the runbook](../runbooks/tangled-push-sync.md).
 
 ## Migration and deployment
@@ -81,3 +80,24 @@ External hook registration and an actual spindle-originated push delivery remain
 pending. The controlled signed POST proves the receiver/queue/publication path,
 not that Tangled has registered or delivered the hook. Keep issue 43 open until
 that final integration step is observed.
+
+## Automatic provisioning follow-up
+
+Repository connection now provisions the push-only hook using the linked owner's
+method-bound service authorization. Repository identity and spindle origin are
+resolved through authenticated Tangled metadata; redirects and arbitrary callback
+origins are rejected. Project creation also retains setup intent across pending
+connection hydration. Existing projects can enable automatic sync from repository
+settings. Existing sessions may need one normal OAuth renewal; new authorizations
+include the five exact reviewed Tangled methods when the feature is enabled.
+
+Migration `022_tangled_webhook_registration` adds private registration state and
+remote hook identity without modifying migration 021 or replacing signing data.
+An uncertain create is recovered by the exact unique callback URL. Local
+revocation precedes upstream cleanup; cleanup verifies both the stored remote ID
+and callback URL before deleting a hook. No signing secret is returned by the
+automatic setup response.
+
+This follow-up's deployment and real spindle delivery must be recorded separately
+from the controlled receiver acceptance above. Until then, the earlier production
+receiver remains the deployed version and issue 43 remains open.

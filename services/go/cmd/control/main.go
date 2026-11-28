@@ -141,12 +141,13 @@ func main() {
 		syncConfig.ProjectContext = platform.ScopeProject
 	}
 	if platform != nil && platform.Tangled != nil {
-		hooks, hookErr := platform.Hooks(hub, cipher, os.Getenv("INTERNAL_SERVICE_TOKEN"), func(ctx context.Context, project, key string) (syncservice.Job, error) {
+		hooks, hookErr := platform.Hooks(hub, cipher, os.Getenv("INTERNAL_SERVICE_TOKEN"), os.Getenv("WEBHOOK_BASE_URL"), func(ctx context.Context, project, key string) (syncservice.Job, error) {
 			return sync.Run(ctx, project, key)
 		})
 		if hookErr != nil {
 			log.Fatal(hookErr)
 		}
+		cfg.ConnectRepository = hooks.WithAutomaticRegistration(cfg.ConnectRepository)
 		cfg.ManageTangledHook = func(ctx context.Context, account, project, action string) (any, error) {
 			base, parseErr := url.Parse(os.Getenv("WEBHOOK_BASE_URL"))
 			if parseErr != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Path != "" && base.Path != "/") {
@@ -158,11 +159,11 @@ func main() {
 			case "get":
 				value, e = hooks.Get(ctx, account, project)
 			case "setup":
-				value, e = hooks.Setup(ctx, account, project)
+				value, e = hooks.EnsureRegistered(ctx, account, project)
 			case "rotate":
-				value, e = hooks.Rotate(ctx, account, project)
+				value, e = hooks.RotateRegistered(ctx, account, project)
 			case "disable":
-				value, e = hooks.Disable(ctx, account, project)
+				value, e = hooks.DisableRegistered(ctx, account, project)
 			}
 			if e != nil {
 				return nil, e

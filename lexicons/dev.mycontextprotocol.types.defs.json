@@ -591,6 +591,10 @@
         },
         "atproto_publication_completed": {
           "type": "boolean"
+        },
+        "webhook": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
         }
       },
       "required": [
@@ -664,6 +668,28 @@
         "latest_event": {
           "type": "ref",
           "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        },
+        "registration_state": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "authorization_required",
+            "spindle_required",
+            "permission_denied",
+            "pending",
+            "failed",
+            "unregistered",
+            "disabled"
+          ]
+        },
+        "registration_error": {
+          "type": "string"
+        },
+        "remote_hook_id": {
+          "type": "string"
+        },
+        "spindle_did": {
+          "type": "string"
         }
       },
       "required": [
@@ -704,6 +730,28 @@
         "latest_event": {
           "type": "ref",
           "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        },
+        "registration_state": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "authorization_required",
+            "spindle_required",
+            "permission_denied",
+            "pending",
+            "failed",
+            "unregistered",
+            "disabled"
+          ]
+        },
+        "registration_error": {
+          "type": "string"
+        },
+        "remote_hook_id": {
+          "type": "string"
+        },
+        "spindle_did": {
+          "type": "string"
         },
         "secret": {
           "type": "string"

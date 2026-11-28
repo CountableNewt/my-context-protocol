@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"net/url"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 	"github.com/CountableNewt/my-context-protocol/services/go/atidentity"
 	"github.com/CountableNewt/my-context-protocol/services/go/githubapp"
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
@@ -66,11 +66,9 @@ func main() {
 				collections = append(collections, v)
 			}
 		}
-		permissions := []atidentity.ServicePermission{}
-		if raw := os.Getenv("ATPROTO_SERVICE_PERMISSIONS"); raw != "" {
-			if json.Unmarshal([]byte(raw), &permissions) != nil {
-				log.Fatal("invalid ATPROTO_SERVICE_PERMISSIONS JSON")
-			}
+		permissions, e := ataccount.ServicePermissionsFromEnvironment(os.Getenv)
+		if e != nil {
+			log.Fatal(e)
 		}
 		app, metadata, e := atidentity.NewClient(atidentity.ClientConfig{ClientID: os.Getenv("ATPROTO_CLIENT_ID"), CallbackURL: os.Getenv("ATPROTO_CALLBACK_URL"), Collections: collections, ServiceAuth: permissions, PrivateKey: key, KeyID: os.Getenv("ATPROTO_OAUTH_KEY_ID")}, &atidentity.Store{DB: db, Cipher: cipher})
 		if e != nil {

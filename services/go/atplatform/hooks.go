@@ -14,9 +14,9 @@ import (
 
 // Hooks keeps signing secrets and delivery receipts in private operational
 // storage. Repository identity still comes from the authenticated canonical scope.
-func (p *Platform) Hooks(hub *providerhub.Hub, cipher *security.TokenCipher, token string, run func(context.Context, string, string) (syncservice.Job, error)) (*tangledhooks.Service, error) {
+func (p *Platform) Hooks(hub *providerhub.Hub, cipher *security.TokenCipher, token, origin string, run func(context.Context, string, string) (syncservice.Job, error)) (*tangledhooks.Service, error) {
 	return tangledhooks.New(tangledhooks.Config{
-		DB: p.Raw, Encrypt: cipher.Encrypt, Decrypt: cipher.Decrypt,
+		DB: p.Raw, Provisioner: p.Tangled, WebhookOrigin: origin, Encrypt: cipher.Encrypt, Decrypt: cipher.Decrypt,
 		InternalToken: token, ScopeProject: p.ScopeProject, Run: run, Lock: hub.LockRepository,
 		ResolveBinding: func(ctx context.Context, connection string) (tangledhooks.Binding, error) {
 			b, err := hub.ResolveTangledConnection(ctx, connection)

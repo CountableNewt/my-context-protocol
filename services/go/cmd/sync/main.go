@@ -83,7 +83,7 @@ func main() {
 	syncHandler = service
 	handler := newSyncRouter(service, app)
 	if platform != nil && platform.Tangled != nil {
-		hooks, e := platform.Hooks(repositoryHub, cipher, config.InternalToken, service.Run)
+		hooks, e := platform.Hooks(repositoryHub, cipher, config.InternalToken, os.Getenv("WEBHOOK_BASE_URL"), service.Run)
 		if e != nil {
 			log.Fatal(e)
 		}

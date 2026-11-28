@@ -52,6 +52,22 @@ func TestOutputViewsPreserveDecimalsAndExcludeNullAndUnknownFields(t *testing.T)
 	}
 }
 
+func TestConnectionWebhookRegistrationViewNeverExportsSigningSecret(t *testing.T) {
+	op, _ := Lookup(Namespace + "repository.connectRepository")
+	value := map[string]any{
+		"project_id": "project", "provider": "tangled", "repo_owner": "did:plc:owner", "repo_name": "skills", "default_branch": "main", "auth_type": "atproto",
+		"webhook": map[string]any{"project_id": "project", "enabled": true, "registration_state": "authorization_required", "registration_error": "AuthorizationRequired", "remote_hook_id": "remote", "spindle_did": "did:web:spindle.example", "secret": "never-export", "secret_encrypted": "never-export"},
+	}
+	normalized, err := NormalizeOutput(op, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(normalized)
+	if !strings.Contains(string(raw), `"registration_state":"authorization_required"`) || !strings.Contains(string(raw), `"spindle_did":"did:web:spindle.example"`) || strings.Contains(string(raw), "never-export") {
+		t.Fatal(string(raw))
+	}
+}
+
 func TestEveryInventoriedOperationHasTransportMetadata(t *testing.T) {
 	if len(Operations()) < 55 {
 		t.Fatalf("operation coverage=%d", len(Operations()))

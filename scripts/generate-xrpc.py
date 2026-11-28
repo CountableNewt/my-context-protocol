@@ -43,9 +43,9 @@ D['clarification'] = obj(fields('field question reason'))
 D['compiledSkill'] = obj({**fields('id release_id skill_package_id path name summary skill_body exposure_type risk_level status skill_id kind scope activation_mode enforcement version source_checksum canonical_json body_diff_unified body_diff_prior_release_id schema_json'), **fields('canonical_schema_version priority',integer), **fields('yaml_frontmatter_present repo_specific clarification_required invoke_first',boolean),'clarification_questions':array(ref('clarification')),'use_when':strings(),'avoid_when':strings(),'failure_modes':strings()}, ['id','release_id','path','name','status'])
 D['proposal'] = obj({**fields('status pr_url pull_request_url branch repo_owner repo_name commit_sha message source_path'), **fields('changed',boolean)})
 D['requestLog'] = obj({**fields('id project_id release_id timestamp client_id method error_code error_message'), **fields('latency_ms status',integer)}, ['id','project_id','timestamp','method','status'])
-D['repositoryConnection'] = obj({**fields('project_id provider repo_owner repo_name default_branch auth_type webhook_id repository_did owner_did owner_handle knot_url'), 'github_installation_configured':boolean(), 'is_private':boolean(), 'atproto_publication_completed':boolean()}, ['project_id','provider','repo_owner','repo_name','default_branch','auth_type'])
+D['repositoryConnection'] = obj({**fields('project_id provider repo_owner repo_name default_branch auth_type webhook_id repository_did owner_did owner_handle knot_url'), 'github_installation_configured':boolean(), 'is_private':boolean(), 'atproto_publication_completed':boolean(), 'webhook':ref('tangledWebhook')}, ['project_id','provider','repo_owner','repo_name','default_branch','auth_type'])
 D['tangledWebhookEvent'] = obj(fields('event_id revision status job_id release_id updated_at'), ['event_id','revision','status','updated_at'])
-D['tangledWebhook'] = obj({**fields('hook_id project_id connection_id repository_did repository_full_name actor_did branch url'),'enabled':boolean(),'latest_event':ref('tangledWebhookEvent')}, ['project_id','enabled'])
+D['tangledWebhook'] = obj({**fields('hook_id project_id connection_id repository_did repository_full_name actor_did branch url'),'enabled':boolean(),'latest_event':ref('tangledWebhookEvent'), 'registration_state':string(enum=['registered','authorization_required','spindle_required','permission_denied','pending','failed','unregistered','disabled']), **fields('registration_error remote_hook_id spindle_did')}, ['project_id','enabled'])
 D['tangledWebhookSetup'] = obj({**D['tangledWebhook']['properties'],'secret':string()}, ['project_id','enabled'])
 D['repository'] = obj({**fields('id owner owner_login name full_name default_branch html_url provider repository_did owner_did knot_url description'), **fields('private is_private can_write',boolean)})
 D['syncJob'] = obj(fields('job_id project_id release_id status error_code'), ['job_id','project_id','status'])
@@ -215,7 +215,7 @@ def generate():
 def ts_type(schema):
     typ=schema['type']
     if typ=='ref':return 'XRPC'+schema['ref'].split('#')[-1][0].upper()+schema['ref'].split('#')[-1][1:]
-    if typ=='string':return 'string'
+    if typ=='string':return ' | '.join(json.dumps(value) for value in schema['enum']) if 'enum' in schema else 'string'
     if typ=='integer':return 'number'
     if typ=='boolean':return 'boolean'
     if typ=='array':return 'Array<'+ts_type(schema['items'])+'>'

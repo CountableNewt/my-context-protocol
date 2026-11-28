@@ -39,11 +39,9 @@ func FromEnvironment(db FullDatabase, getenv func(string) string) (*Manager, *oa
 			collections = append(collections, v)
 		}
 	}
-	var permissions []atidentity.ServicePermission
-	if raw := strings.TrimSpace(getenv("ATPROTO_SERVICE_PERMISSIONS")); raw != "" {
-		if json.Unmarshal([]byte(raw), &permissions) != nil {
-			return nil, nil, errors.New("invalid ATProto service permissions")
-		}
+	permissions, err := ServicePermissionsFromEnvironment(getenv)
+	if err != nil {
+		return nil, nil, err
 	}
 	store := &atidentity.Store{DB: db, Cipher: cipher}
 	app, _, err := atidentity.NewClient(atidentity.ClientConfig{ClientID: getenv("ATPROTO_CLIENT_ID"), CallbackURL: getenv("ATPROTO_CALLBACK_URL"), Collections: collections, PrivateKey: key, KeyID: getenv("ATPROTO_OAUTH_KEY_ID"), ServiceAuth: permissions}, store)
@@ -51,4 +49,36 @@ func FromEnvironment(db FullDatabase, getenv func(string) string) (*Manager, *oa
 		return nil, nil, err
 	}
 	return &Manager{DB: db, Identities: identity.ATProtoSQLStore{DB: db, Cipher: cipher}, Sessions: app, Store: store, Directory: app.Dir}, app, nil
+}
+
+// ServicePermissionsFromEnvironment keeps hosted login metadata and resumed
+// service sessions on the same reviewed grant set. Existing sessions still need
+// normal OAuth authorization before newly declared methods can be used.
+func ServicePermissionsFromEnvironment(getenv func(string) string) ([]atidentity.ServicePermission, error) {
+	var configured []atidentity.ServicePermission
+	if raw := strings.TrimSpace(getenv("ATPROTO_SERVICE_PERMISSIONS")); raw != "" {
+		if json.Unmarshal([]byte(raw), &configured) != nil {
+			return nil, errors.New("invalid ATProto service permissions")
+		}
+	}
+	if getenv("TANGLED_ENABLED") == "1" || strings.EqualFold(getenv("TANGLED_ENABLED"), "true") {
+		for _, method := range []string{
+			"org.tangled.repo.getRepo",
+			"org.tangled.webhook.createWebhook",
+			"org.tangled.webhook.listWebhooks",
+			"org.tangled.webhook.updateWebhook",
+			"org.tangled.webhook.deleteWebhook",
+		} {
+			configured = append(configured, atidentity.ServicePermission{Audience: "*", Method: method})
+		}
+	}
+	result := make([]atidentity.ServicePermission, 0, len(configured))
+	seen := map[atidentity.ServicePermission]bool{}
+	for _, permission := range configured {
+		if !seen[permission] {
+			seen[permission] = true
+			result = append(result, permission)
+		}
+	}
+	return result, nil
 }

@@ -123,6 +123,7 @@ type RepositoryView struct {
 	DefaultBranch string `json:"default_branch"`
 	URI           string `json:"uri"`
 	CID           string `json:"cid"`
+	SpindleDID    string `json:"spindle_did,omitempty"`
 }
 
 type RepositoryPage struct {
@@ -175,6 +176,7 @@ type manifestResponse struct {
 	CID   string `json:"cid"`
 	Value struct {
 		Type        string `json:"$type"`
+		Spindle     string `json:"spindle"`
 		Declaration struct {
 			Owner string `json:"owner"`
 			Name  string `json:"name"`
@@ -200,7 +202,12 @@ func manifestView(value manifestResponse, owner, name string) (RepositoryView, e
 	if _, err = syntax.ParseCID(value.CID); err != nil {
 		return RepositoryView{}, ErrInvalidRepository
 	}
-	return RepositoryView{RepositoryDID: did.String(), OwnerDID: owner, Name: value.Value.Declaration.Name, DefaultBranch: value.Git.DefaultBranch, URI: value.URI, CID: value.CID}, nil
+	if value.Value.Spindle != "" {
+		if _, err = syntax.ParseDID(value.Value.Spindle); err != nil {
+			return RepositoryView{}, ErrInvalidRepository
+		}
+	}
+	return RepositoryView{RepositoryDID: did.String(), OwnerDID: owner, Name: value.Value.Declaration.Name, DefaultBranch: value.Git.DefaultBranch, URI: value.URI, CID: value.CID, SpindleDID: value.Value.Spindle}, nil
 }
 
 // LookupRepository performs authenticated discovery. The manifest identifies

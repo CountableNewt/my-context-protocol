@@ -40,6 +40,8 @@ type Database interface {
 // never from a webhook payload or caller input.
 type Binding struct{ RepositoryDID, ActorDID, Branch, FullName string }
 type Config struct {
+	Provisioner    WebhookProvisioner
+	WebhookOrigin  string
 	DB             Database
 	Encrypt        func(string) (string, error)
 	Decrypt        func(string) (string, error)
@@ -54,15 +56,19 @@ type Config struct {
 }
 type Service struct{ cfg Config }
 type Status struct {
-	HookID        string       `json:"hook_id,omitempty"`
-	ProjectID     string       `json:"project_id"`
-	ConnectionID  string       `json:"connection_id,omitempty"`
-	RepositoryDID string       `json:"repository_did,omitempty"`
-	FullName      string       `json:"repository_full_name,omitempty"`
-	ActorDID      string       `json:"actor_did,omitempty"`
-	Branch        string       `json:"branch,omitempty"`
-	Enabled       bool         `json:"enabled"`
-	LatestEvent   *EventStatus `json:"latest_event,omitempty"`
+	RegistrationState string       `json:"registration_state"`
+	RegistrationError string       `json:"registration_error,omitempty"`
+	RemoteHookID      string       `json:"remote_hook_id,omitempty"`
+	SpindleDID        string       `json:"spindle_did,omitempty"`
+	HookID            string       `json:"hook_id,omitempty"`
+	ProjectID         string       `json:"project_id"`
+	ConnectionID      string       `json:"connection_id,omitempty"`
+	RepositoryDID     string       `json:"repository_did,omitempty"`
+	FullName          string       `json:"repository_full_name,omitempty"`
+	ActorDID          string       `json:"actor_did,omitempty"`
+	Branch            string       `json:"branch,omitempty"`
+	Enabled           bool         `json:"enabled"`
+	LatestEvent       *EventStatus `json:"latest_event,omitempty"`
 }
 type EventStatus struct {
 	EventID   string `json:"event_id"`
@@ -166,7 +172,7 @@ func (s *Service) Get(ctx context.Context, account, project string) (Status, err
 		return Status{}, err
 	}
 	if len(rows) == 0 {
-		return Status{ProjectID: project}, nil
+		return Status{ProjectID: project, RegistrationState: "unregistered"}, nil
 	}
 	h, err := decodeHook(rows[0])
 	if err != nil {
@@ -179,13 +185,16 @@ func (s *Service) Get(ctx context.Context, account, project string) (Status, err
 	if len(events) == 1 {
 		h.LatestEvent = &EventStatus{EventID: scalar(events[0], 0), Revision: scalar(events[0], 1), Status: scalar(events[0], 2), JobID: scalar(events[0], 3), ReleaseID: scalar(events[0], 4), UpdatedAt: scalar(events[0], 5)}
 	}
+	if err := s.registrationStatus(ctx, &h.Status); err != nil {
+		return Status{}, err
+	}
 	return h.Status, nil
 }
 func (s *Service) Disable(ctx context.Context, account, project string) (Status, error) {
 	if err := s.owned(ctx, account, project); err != nil {
 		return Status{}, err
 	}
-	_, err := s.cfg.DB.Execute(ctx, stmt("UPDATE tangled_webhooks SET enabled=0 WHERE project_id=?", turso.Text(project)))
+	_, err := s.cfg.DB.Execute(ctx, stmt("UPDATE tangled_webhooks SET enabled=0,registration_state='disabled' WHERE project_id=?", turso.Text(project)))
 	return Status{ProjectID: project}, err
 }
 func (s *Service) Setup(ctx context.Context, account, project string) (SetupResult, error) {

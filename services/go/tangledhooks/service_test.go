@@ -46,7 +46,7 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{db: sqlitetest.New(t, testSchema+MigrationSQL), binding: Binding{RepositoryDID: repoDID, ActorDID: actorDID, Branch: "main", FullName: actorDID + "/skills"}}
+	f := &fixture{db: sqlitetest.New(t, testSchema+MigrationSQL+RegistrationMigrationSQL), binding: Binding{RepositoryDID: repoDID, ActorDID: actorDID, Branch: "main", FullName: actorDID + "/skills"}}
 	cipher, err := security.NewTokenCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)

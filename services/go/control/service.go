@@ -238,7 +238,8 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	if project == nil {
 		return nil, 0, missing("Project not found")
 	}
-	if r.Method != "GET" && r.Method != "HEAD" && !(len(parts) == 3 && parts[2] == "restore") && !(len(parts) == 2 && r.Method == "DELETE") {
+	privateWebhook := len(parts) >= 3 && parts[2] == "tangled-webhook"
+	if r.Method != "GET" && r.Method != "HEAD" && !(len(parts) == 3 && parts[2] == "restore") && !(len(parts) == 2 && r.Method == "DELETE") && !(privateWebhook && len(parts) == 3 && r.Method == "DELETE") {
 		deleted, err := s.one(r.Context(), "SELECT project_id FROM project_deletions WHERE project_id=?", pid)
 		if err != nil {
 			return nil, 0, err
@@ -250,7 +251,9 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	if len(parts) >= 3 && parts[2] == "atproto" {
 		return s.publication(r, account.ID, pid, parts[3:])
 	}
-	if s.cfg.Records != nil && !(len(parts) == 3 && parts[2] == "sync" && r.Method == "POST") {
+	// Private webhook status/revocation must remain available during an owner PDS
+	// outage. The manager scopes canonical state itself before provisioning.
+	if s.cfg.Records != nil && !privateWebhook && !(len(parts) == 3 && parts[2] == "sync" && r.Method == "POST") {
 		ctx, e := s.cfg.Records.Scope(r.Context(), account.ID, pid)
 		if e != nil {
 			return nil, 0, recordError(e)
