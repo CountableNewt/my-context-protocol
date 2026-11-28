@@ -38,7 +38,7 @@ function ValidationMessageCell({ message }: { message: string }) {
   const lines = message.split("\n").length;
   const long = message.length > 320 || lines > 5;
   if (!long) {
-    return <span className="text-muted-foreground whitespace-pre-wrap">{message}</span>;
+    return <p className="text-muted-foreground whitespace-pre-wrap break-words">{message}</p>;
   }
   return (
     <div className="space-y-1.5">
@@ -71,11 +71,12 @@ function StructuredValidationEntryCell({
   /** When set, every row gets a deep link: resolved skill opens that field; otherwise opens the release MCP list with the same field target. */
   onFixInMcp?: (target: { skillId: string | null; field: McpMetadataFieldId }) => void;
 }) {
-  const summary =
+  const rawSummary =
     entry.summary?.trim() ||
     (entry.message.includes(" — ")
       ? entry.message.split(" — ")[0]?.trim()
       : entry.message);
+  const summary = rawSummary === "validation_failed" ? "Validation failed." : rawSummary;
   const fix = entry.fix_hint?.trim();
   const metaParts = [
     entry.code ? entry.code : null,
@@ -87,7 +88,7 @@ function StructuredValidationEntryCell({
   const field = mcpFieldForValidationIssue(entry);
   const fieldLabel = mcpFieldShortLabel(field);
   return (
-    <div className="space-y-1.5">
+    <div className="flex min-w-0 flex-col items-start gap-1.5">
       {meta ? (
         <p className="text-muted-foreground font-mono text-xs leading-snug">{meta}</p>
       ) : null}
@@ -103,14 +104,14 @@ function StructuredValidationEntryCell({
         <Button
           type="button"
           variant="link"
-          className="h-auto justify-start p-0 text-xs font-medium"
+          className="h-auto max-w-full justify-start whitespace-normal p-0 text-left text-xs font-medium"
           onClick={() =>
             onFixInMcp({
               skillId: skill?.id ?? null,
               field,
             })
           }
-            aria-label={
+          aria-label={
             skill
               ? `Open MCP Metadata Editor — ${fieldLabel}`
               : `Open MCP metadata for this release (no matching synced skill for this path) — ${fieldLabel}`
