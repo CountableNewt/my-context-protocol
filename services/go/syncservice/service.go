@@ -30,11 +30,12 @@ var ErrInvalid = errors.New("repository validation failed")
 
 type Connection struct{ Provider, ID, ProjectID, Owner, Repository, Branch, EncryptedToken, AccountEncryptedToken, WebhookSecret, InstallationID, PriorReleaseID string }
 type Job struct {
-	ID        string `json:"job_id"`
-	ProjectID string `json:"project_id"`
-	ReleaseID string `json:"release_id"`
-	Status    string `json:"status"`
-	ErrorCode string `json:"error_code,omitempty"`
+	ID         string             `json:"job_id"`
+	ProjectID  string             `json:"project_id"`
+	ReleaseID  string             `json:"release_id"`
+	Status     string             `json:"status"`
+	ErrorCode  string             `json:"error_code,omitempty"`
+	Diagnostic *FailureDiagnostic `json:"diagnostic,omitempty"`
 }
 type Store interface {
 	Connection(context.Context, string) (Connection, error)
@@ -81,11 +82,12 @@ func (c Connection) provider() string {
 }
 
 type Config struct {
-	ProjectContext func(context.Context, string) (context.Context, error)
-	Providers      map[string]RepositoryProvider
-	Store          Store
-	Fetcher        Fetcher
-	DecryptToken   func(string) (string, error)
+	DiagnoseFailure func(error) FailureDiagnostic
+	ProjectContext  func(context.Context, string) (context.Context, error)
+	Providers       map[string]RepositoryProvider
+	Store           Store
+	Fetcher         Fetcher
+	DecryptToken    func(string) (string, error)
 	// GitHub App installations must be resolved explicitly, never replaced silently
 	// with an account token that may have different repository permissions.
 	InstallationToken            func(context.Context, string, string) (string, error)
@@ -119,9 +121,25 @@ func New(config Config) (*Service, error) {
 }
 func (s *Service) SyncProject(ctx context.Context, projectID string) (map[string]any, error) {
 	job, err := s.Run(ctx, projectID, "")
-	return map[string]any{"job_id": job.ID, "project_id": job.ProjectID, "release_id": job.ReleaseID, "status": job.Status, "error_code": job.ErrorCode}, err
+	return map[string]any{"job_id": job.ID, "project_id": job.ProjectID, "release_id": job.ReleaseID, "status": job.Status, "error_code": job.ErrorCode, "diagnostic": job.Diagnostic}, err
 }
 func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err error) {
+	phase := "publication_resume"
+	defer func() {
+		if err != nil && !errors.Is(err, ErrPending) {
+			if job.ProjectID == "" {
+				job.ProjectID = projectID
+			}
+			if job.Diagnostic == nil {
+				d := s.failureDiagnostic(phase, err)
+				if phase == "publication_resume" && job.ErrorCode != "" {
+					d.ReasonCode = publicationReason(job.ErrorCode, d.ReasonCode)
+				}
+				job.Diagnostic = &d
+			}
+			err = &FailureError{Job: job, Cause: err}
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, s.config.WorkTimeout)
 	defer cancel()
 	var reserved Job
@@ -133,6 +151,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			return reserved, err
 		}
 	}
+	phase = "project_context"
 	if s.config.ProjectContext != nil {
 		ctx, err = s.config.ProjectContext(ctx, projectID)
 		if err != nil {
@@ -143,6 +162,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			return reserved, err
 		}
 	}
+	phase = "publication_resume"
 	resumeReservation := false
 	if waiting {
 		resumed, found, resumeErr := resumer.ResumePublication(ctx, projectID, time.Now().UTC())
@@ -162,6 +182,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 		}
 		resumeReservation = true
 	}
+	phase = "repository_connection"
 	connection, err := s.config.Store.Connection(ctx, projectID)
 	if err != nil {
 		return reserved, err
@@ -178,6 +199,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 		connection.InstallationID = ""
 		connection.WebhookSecret = ""
 	}
+	phase = "repository_identity"
 	repositoryIdentity := connection.Owner + "/" + connection.Repository
 	if resolver, ok := adapter.(RepositoryIdentityResolver); ok {
 		repositoryIdentity, err = resolver.RepositoryIdentity(ctx, connection)
@@ -188,6 +210,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			return job, ErrInvalid
 		}
 	}
+	phase = "release_claim"
 	if resumeReservation {
 		job = reserved
 		store, ok := s.config.Store.(claimResumer)
@@ -217,6 +240,8 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			}
 			job.Status = "failed"
 			job.ErrorCode = code
+			d := s.failureDiagnostic(phase, err)
+			job.Diagnostic = &d
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			if failErr := s.config.Store.Fail(cleanup, job, code, time.Now().UTC()); failErr != nil {
@@ -224,6 +249,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			}
 		}
 	}()
+	phase = "metadata_validation"
 	unsupported, err := s.config.Store.UnsupportedOverrides(ctx, projectID)
 	if err != nil {
 		return job, err
@@ -231,6 +257,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 	if unsupported {
 		return job, ErrUnsupported
 	}
+	phase = "provider_authentication"
 	token := ""
 	if provider == "github" {
 		for _, encrypted := range []string{connection.EncryptedToken, connection.AccountEncryptedToken} {
@@ -256,6 +283,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			}
 		}
 	}
+	phase = "repository_fetch"
 	var snapshot reposync.Outcome
 	if adapter != nil {
 		snapshot, err = adapter.FetchRepository(ctx, connection)
@@ -266,6 +294,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 		return job, err
 	}
 	defer snapshot.Cleanup()
+	phase = "source_discovery"
 	// Request one extra entry so truncation cannot silently publish an incomplete catalog.
 	files, err := reposync.FindSkillFiles(ctx, snapshot.RepositoryRoot, s.config.MaxSkills+1)
 	if err != nil {
@@ -274,10 +303,12 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 	if len(files) > s.config.MaxSkills {
 		return job, reposync.ErrTooManyEntries
 	}
+	phase = "policy_read"
 	policies, err := compiler.Policies(snapshot.RepositoryRoot)
 	if err != nil {
 		return job, err
 	}
+	phase = "source_validation"
 	skills := make([]compiler.Skill, 0, len(files))
 	report := compiler.Report{Valid: true, Errors: []compiler.Issue{}, Warnings: []compiler.Issue{}}
 	compiledBytes := 0
@@ -301,6 +332,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 	report.Warnings = append(report.Warnings, validated.Warnings...)
 	report.Valid = len(report.Errors) == 0
 	compiled := make([]compiler.Compiled, 0, len(skills))
+	phase = "revision_resolution"
 	revision := snapshot.ResolvedCommitSHA
 	if revision == "" {
 		if resolver, ok := adapter.(RepositoryCommitResolver); ok {
@@ -317,10 +349,11 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 	}
 	if revision == "" {
 		if provider != "github" {
-			return job, errors.Join(ErrInvalid, errors.New("provider did not resolve an immutable revision"))
+			return job, errors.Join(ErrInvalid, ErrUnresolvedRevision)
 		}
 		revision = "unknown"
 	}
+	phase = "compilation"
 	for _, skill := range skills {
 		var policy *compiler.Policy
 		if p, ok := policies[skill.Name]; ok {
@@ -358,6 +391,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 		}
 		compiled = append(compiled, c)
 	}
+	phase = "publication"
 	if err = s.config.Store.Publish(ctx, connection, job, revision, compiled, report, time.Now().UTC()); err != nil {
 		if errors.Is(err, ErrPending) {
 			job.Status = "publishing"
@@ -365,6 +399,7 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 		return job, err
 	}
 	if !report.Valid {
+		phase = "source_validation"
 		job.Status = "failed"
 		job.ErrorCode = "validation_failed"
 		return job, ErrInvalid
@@ -545,6 +580,11 @@ func write(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 func respondError(w http.ResponseWriter, err error) {
+	var failure *FailureError
+	if errors.As(err, &failure) {
+		write(w, failure.HTTPStatus(), failure.HTTPPayload())
+		return
+	}
 	status, code := 500, "sync_failed"
 	switch {
 	case errors.Is(err, ErrPending):

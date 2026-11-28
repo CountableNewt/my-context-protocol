@@ -104,7 +104,7 @@ func decodeJob(row []turso.Value) (Job, error) {
 	if len(row) != 6 {
 		return Job{}, errors.New("invalid sync job row")
 	}
-	return Job{value(row, 0), value(row, 1), value(row, 2), value(row, 3), value(row, 4)}, nil
+	return Job{ID: value(row, 0), ProjectID: value(row, 1), ReleaseID: value(row, 2), Status: value(row, 3), ErrorCode: value(row, 4)}, nil
 }
 
 const jobCols = "id,project_id,release_id,status,error_code,lease_until"
@@ -382,7 +382,19 @@ func errorCode(r compiler.Report) turso.Value {
 	return turso.Text("validation_failed")
 }
 func (s SQLStore) Fail(ctx context.Context, job Job, code string, now time.Time) error {
-	_, err := s.DB.Batch(ctx, []turso.Statement{stmt("UPDATE sync_jobs SET status='failed',error_code=?,updated_at=? WHERE id=? AND release_id=?", turso.Text(code), turso.Integer(now.Unix()), turso.Text(job.ID), turso.Text(job.ReleaseID)), stmt("UPDATE releases SET status='failed',error_summary=? WHERE id=?", turso.Text(code), turso.Text(job.ReleaseID)), stmt("DELETE FROM sync_project_locks WHERE project_id=? AND job_id=?", turso.Text(job.ProjectID), turso.Text(job.ID))})
+	statements := []turso.Statement{
+		stmt("UPDATE sync_jobs SET status='failed',error_code=?,updated_at=? WHERE id=? AND release_id=?", turso.Text(code), turso.Integer(now.Unix()), turso.Text(job.ID), turso.Text(job.ReleaseID)),
+		stmt("UPDATE releases SET status='failed',error_summary=CASE WHEN EXISTS(SELECT 1 FROM validation_reports WHERE release_id=?) THEN error_summary ELSE ? END WHERE id=?", turso.Text(job.ReleaseID), turso.Text(code), turso.Text(job.ReleaseID)),
+		stmt("DELETE FROM sync_project_locks WHERE project_id=? AND job_id=?", turso.Text(job.ProjectID), turso.Text(job.ID)),
+	}
+	if job.Diagnostic != nil {
+		report := struct {
+			compiler.Report
+			Diagnostic *FailureDiagnostic `json:"diagnostic"`
+		}{compiler.Report{Valid: false, Errors: []compiler.Issue{{Path: "", Message: job.Diagnostic.Phase + ": " + job.Diagnostic.ReasonCode}}, Warnings: []compiler.Issue{}}, job.Diagnostic}
+		statements = append(statements, stmt("INSERT INTO validation_reports(id,release_id,report_json,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM releases WHERE id=?) AND NOT EXISTS(SELECT 1 FROM validation_reports WHERE release_id=?)", turso.Text(job.ID+"-failure"), turso.Text(job.ReleaseID), jsonValue(report), turso.Integer(now.Unix()), turso.Text(job.ReleaseID), turso.Text(job.ReleaseID)))
+	}
+	_, err := s.DB.Batch(ctx, statements)
 	return err
 }
 
