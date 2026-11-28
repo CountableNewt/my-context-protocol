@@ -52,3 +52,29 @@ diff contains both the resolver and exact-source regression fixtures. The initia
 progress comment was saved on issue 44. A later PR description update failed
 because Tangled OAuth refresh returned `invalid_grant`; its description remains
 unchanged. Issue 44 remains open for hosted acceptance; no promotion was made.
+
+## Production deployment — 2026-11-27 America/New_York
+
+After the owner requested deployment, production build
+`dpl_2E7h9Xfumc8aUvZtin7TK4i5c8cC` reached READY and was promoted successfully.
+Its Vercel source metadata identifies canonical Tangled commit
+`6af37f8cd43c4de468a3eccdd01eed02fc267872`. Build duration was approximately
+80 seconds. No schema migration or source-policy change was required.
+
+The production alias API confirms `mycontextprotocol.dev` points to this exact
+deployment. Chrome rendered the expected homepage on both the staged deployment
+and the live production domain. A deployment-scoped error-log query over the
+preceding 15 minutes returned zero records. This is a limited observation window,
+not evidence about longer-term monitoring or configured drains.
+
+The connector could not access this project, so the existing authenticated Vercel
+CLI was used with the verified project/team. The Chrome DevTools endpoint had an
+existing-profile conflict; native Chrome through computer use provided browser
+validation instead.
+
+Automatic approval review rejected the 18 authenticated hosted routing checks
+because they would send repository/workspace context and synthetic requests to
+`https://mcp.samclemente.me` using a stored project credential. Explicit approval
+was requested for those exact inputs and destination. The checks were not run;
+issue 44 remains open for tenant routing acceptance. The earlier local regression
+and full-suite results remain valid, but do not prove hosted routing acceptance.
