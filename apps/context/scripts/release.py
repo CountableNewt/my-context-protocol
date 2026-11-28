@@ -149,7 +149,7 @@ def formula(manifest, base_url):
                           f'      sha256 "{item["sha256"]}"', "    end"])
         lines.extend(["  end", ""])
     lines.extend(["  def install", '    bin.install "myctx"', '    pkgshare.install "LICENSE"', "  end", "", "  test do",
-                  '    assert_match "\\\"version\\\": \\\"#{version}\\\"", shell_output("#{bin}/myctx --version")',
+                  '    assert_match %Q("version": "#{version}"), shell_output("#{bin}/myctx --version")',
                   "  end", "end", ""])
     return "\n".join(lines)
 

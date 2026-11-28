@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -99,6 +100,19 @@ class ReleaseTests(unittest.TestCase):
             for origin in ["http://example.com", "https://user:secret@example.com", "https://example.com/path", 'https://example.com/"#{raise}']:
                 with self.assertRaises(ValueError):
                     release.formula(manifest, origin)
+
+    @unittest.skipUnless(shutil.which("ruby"), "Ruby is required for formula semantic validation")
+    def test_formula_version_assertion_matches_actual_cli_json(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = self.fixture(Path(temporary))
+            formula = release.formula(manifest, "https://mycontextprotocol.dev")
+            assertion = next(line.strip() for line in formula.splitlines() if "assert_match" in line)
+            output = json.dumps({"name": "MyContextCLI", "version": "0.1.0"}, indent=2) + "\n"
+            program = ("version = '0.1.0'; bin = '/unused'; "
+                       "def assert_match(expected, actual); raise 'version assertion mismatch' unless actual.include?(expected); end; "
+                       f"def shell_output(command); {json.dumps(output)}; end; " + assertion)
+            result = subprocess.run(["ruby", "-e", program], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_build_uses_committed_source_and_never_overwrites_release(self):
         with tempfile.TemporaryDirectory() as temporary:
