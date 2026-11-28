@@ -132,7 +132,8 @@ func (s *Service) Run(ctx context.Context, projectID, key string) (job Job, err 
 			}
 			if job.Diagnostic == nil {
 				d := s.failureDiagnostic(phase, err)
-				if phase == "publication_resume" && job.ErrorCode != "" {
+				var publication *PublicationError
+				if phase == "publication_resume" && job.ErrorCode != "" && !errors.As(err, &publication) {
 					d.ReasonCode = publicationReason(job.ErrorCode, d.ReasonCode)
 				}
 				job.Diagnostic = &d
