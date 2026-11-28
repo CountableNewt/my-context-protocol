@@ -138,6 +138,54 @@ func score(d Document, query map[string]bool) float64 {
 	}
 	return total
 }
+
+// Intent evidence is separate from ranking: descriptions and tags are useful
+// ordering hints, but incidental words in them must not activate a workflow.
+// This is conservative lexical routing, not an interpretation of prose negation.
+var routingStopWords = tokens("the and for with from this that these those into when where which while without only existing task request project repository work code use uses using change changes changing fix write read review explain implement does not are was were have has will can should would before after")
+
+func intentTerms(raw string) map[string]bool {
+	terms := tokens(raw)
+	for term := range routingStopWords {
+		delete(terms, term)
+	}
+	return terms
+}
+
+func intentMatch(d Document, request string) bool {
+	query := intentTerms(request)
+	// Full identity matches remain useful for short requests naming a skill.
+	identity := tokens(d.ID)
+	identityMatch := len(identity) > 0
+	for term := range identity {
+		identityMatch = identityMatch && query[term]
+	}
+	if identityMatch {
+		return true
+	}
+	evidence := map[string]bool{}
+	for _, phrases := range [][]string{d.Activation.Intents, d.Activation.Examples} {
+		for _, phrase := range phrases {
+			terms := intentTerms(phrase)
+			for term := range terms {
+				if query[term] {
+					evidence[term] = true
+				}
+			}
+			// Preserve deliberately authored single-term intents, but never
+			// treat a lone word from a longer example as sufficient evidence.
+			if len(terms) == 1 {
+				for term := range terms {
+					if query[term] && contains(d.Activation.Intents, phrase) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return len(evidence) >= 2
+}
+
 func avoid(conditions []string, query map[string]bool) bool {
 	for _, condition := range conditions {
 		terms := tokens(condition)
@@ -277,8 +325,9 @@ func Resolve(snapshot Snapshot, input ResolveInput) (Resolution, error) {
 		current := contains(input.CurrentSkillIDs, d.ID)
 		event := input.Event != "" && contains(d.Activation.Events, input.Event)
 		points := score(*d, query)
-		activated := activation(d.Activation.Mode, current, event, points > 0)
-		assigned := len(assignments) > 0 && activation(assignments[0].ActivationMode, current, event, points > 0)
+		intent := intentMatch(*d, input.Request)
+		activated := activation(d.Activation.Mode, current, event, intent)
+		assigned := len(assignments) > 0 && activation(assignments[0].ActivationMode, current, event, intent)
 		if !current && avoid(d.AvoidWhen, query) {
 			result.ResolutionTrace = append(result.ResolutionTrace, TraceStep{SkillID: d.ID, Outcome: "excluded", Reason: "avoid_when_match", Score: &points})
 			continue
