@@ -7,6 +7,22 @@ for structured errors in agent scripts. It uses Go and the pinned Indigo SDK for
 
 ## Install
 
+The Homebrew formula lives in this monorepo. Once the release is published:
+
+```sh
+brew tap mycontextprotocol/tap https://tangled.org/samclemente.me/my-context-protocol
+brew install mycontextprotocol/tap/myctx
+brew upgrade mycontextprotocol/tap/myctx
+```
+
+Versioned binaries for Apple Silicon/Intel macOS and arm64/amd64 Linux are served
+through `/cli/download/vVERSION/OS/ARCH` on `https://mycontextprotocol.dev`.
+`https://mycontextprotocol.dev/cli/latest` returns the current release manifest.
+Homebrew pins each archive's SHA-256; downloads redirect directly to the public
+release store. The tap uses this repository's root `Formula/` directory.
+
+For a local source build:
+
 Requires Go 1.26 or newer to build on macOS or Linux. Tests also require Python 3. From this repository:
 
 ```sh
@@ -264,6 +280,37 @@ myctx --json projects list
 ```
 
 ## Development
+
+### Publishing a CLI release
+
+Run the existing CI checks first, select an exact committed CLI source revision,
+and supply the dedicated release-store `BLOB_READ_WRITE_TOKEN` from the release
+publisher's secret store. Do not pull unrelated production environment secrets.
+
+```sh
+make -C apps/context release VERSION=0.2.0 RELEASE_SOURCE=FULL_GIT_COMMIT_SHA
+```
+
+This builds all four CGO-disabled binaries from that Git revision, packages the
+executable and MIT notice with normalized archive metadata, checks every size and
+digest, publishes immutable objects, then generates `Formula/myctx.rb`. Each
+upload is checked through its public URL before the manifest is published last.
+An existing object is accepted only if its exact bytes match; releases are never
+overwritten. After reviewing the generated formula, commit it on the feature
+branch and merge through Tangled. Tag the exact source with `myctx-vVERSION`.
+
+For interrupted publication, reuse the complete local `.releases/VERSION`
+directory with `release-publish`; it verifies matching remote files and does not
+rebuild or replace existing artifacts. `release-formula` can regenerate a formula
+from the verified local manifest without publishing.
+
+Set production `CLI_RELEASE_BASE_URL` to the public Blob store origin and
+`CLI_RELEASE_VERSION` to the newly verified version, then stage and promote the
+application. The download routes need only this public configuration; they never
+use upload credentials. Verify `/cli/latest`, all archive digests, `brew install`
+and `brew test` before considering the release complete. Publishing remains an
+explicit operator action and can run from an authenticated CI job using the same
+commands; commits to application code do not automatically publish a CLI release.
 
 ```sh
 make check
