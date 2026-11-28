@@ -78,3 +78,38 @@ because they would send repository/workspace context and synthetic requests to
 was requested for those exact inputs and destination. The checks were not run;
 issue 44 remains open for tenant routing acceptance. The earlier local regression
 and full-suite results remain valid, but do not prove hosted routing acceptance.
+
+## Owner-approved hosted acceptance
+
+The owner explicitly approved the exact synthetic inputs, context, destination
+and existing project credential. All 18 checks then passed against the real
+`https://mcp.samclemente.me/mcp` endpoint after production promotion. No credential
+was printed or committed. All nine positives selected their intended skill and
+all nine targeted negatives excluded their target. SQLite-only contention selected
+only `sqlite-operations`; arithmetic, layout/colors and concurrency explanation
+selected no skills. The prior approval block is resolved.
+
+| Request | Selected skills | Trace |
+| --- | --- | --- |
+| Track implementation and prepare a Tangled PR | tangled-workflow | `7833433F-A99C-4E66-8E75-1176E4417046` |
+| What is 17 plus 25? | None | `304F569A-A62A-40D0-B8A1-7C41F9F9D2A7` |
+| Review observed missing or misrouted guidance | skills-feedback-loop | `F51F42DE-92A7-4AA0-82BA-6BBE83C4C0A7` |
+| Implement an ordinary endpoint | None | `DAE59723-B371-4185-97DC-B383CB1FC2F1` |
+| Improve a reusable skill | skills-contribution-workflow, skills-feedback-loop | `EF3BC344-78C7-4D76-B2FD-68CF235D1656` |
+| Fix application code | None | `DC234D2A-52B0-428F-810A-20A572ED99CD` |
+| Synchronize and activate with myctx | mycontext-skill-maintenance | `0BE4E443-C027-4046-97F6-DDA5832E1996` |
+| Author a local skill | None | `9667A4F1-65F1-4E51-9ABC-E0FD93C45E6A` |
+| Verify deployed revision and promotion | release-verification | `660D3882-E4EA-48B6-89C0-4FEC7B261D3A` |
+| Change application code | None | `5AB0FA17-14C9-497D-BA3A-D976BBEDB9F0` |
+| Diagnose SQLite lock contention and backup/restore | sqlite-operations | `29B58F58-5DA1-48E0-BC3D-06C0F2D31B61` |
+| Read existing SQLite data | None | `E0B2D207-6B02-45BA-A3CF-758800BADB98` |
+| Design a Postgres schema/migration | supabase-best-practices | `229B0EC3-A172-4483-B4FA-FFC615A25A38` |
+| Diagnose SQLite lock contention in a SQLite-only project | sqlite-operations | `5E05D6B0-E480-4519-B4C3-31729D827678` |
+| Repair Swift 6 diagnostics | swift-strict-concurrency | `BEF0A7E4-95B9-4CA6-A0CE-B7455A913FFB` |
+| Explain concurrency concepts | None | `1425E0B6-C072-4FD2-A26F-F9A58EC3BC8A` |
+| Fix capitalization and count-driven grammar | ui-grammar | `14F3979E-5AAA-4F22-8E80-BD4C3230BA92` |
+| Change layout and colors | None | `6DDFD131-BBA0-420C-AD48-A94772116C44` |
+
+Issue 44 now satisfies its reported hosted regression acceptance criteria.
+This does not change the documented general limitation of lexical routing or
+establish automatic external webhook delivery acceptance for issue 43.
