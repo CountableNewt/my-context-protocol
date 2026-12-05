@@ -1,11 +1,11 @@
 import type { PublicationVerification } from "@/lib/atproto-projects-api";
 
 const outcomes = {
-  verified: ["All published records verified", "Every manifest reference was checked and the published records match the current project metadata."],
-  not_published: ["Project records are not published", "No published project manifest was found. Review and publish the project’s records before verifying them."],
-  missing: ["Published records are missing", "A published record could not be found. The check stopped at the first problem."],
-  invalid: ["Published records do not match", "A record failed CID or content validation. Verification is not complete."],
-  out_of_sync: ["Published metadata is out of sync", "The published records differ from the project’s current metadata."],
+  verified: ["All private Space records verified", "Every manifest reference was checked and the private Space records match the current project metadata."],
+  not_published: ["Project records are not in a private Space", "No private Space project manifest was found. Move the project’s records to a private Space before verifying them."],
+  missing: ["Private Space records are missing", "A private Space record could not be found. The check stopped at the first problem."],
+  invalid: ["Private Space records do not match", "A record failed CID or content validation. Verification is not complete."],
+  out_of_sync: ["Private Space metadata is out of sync", "The private Space records differ from the project’s current metadata."],
   unavailable: ["Verification unavailable", "The repository could not be checked. Retry when it is available; this does not mean records are missing."],
   incomplete: ["Verification incomplete", "The check did not finish. Run verification again to retry."],
 } as const;

@@ -47,7 +47,7 @@ var groupDescriptions = map[string]string{
 	"runtime": "Manage runtime settings and assignments", "keys": "Manage tenant API keys",
 	"logs": "Inspect request logs", "domains": "Manage custom domains",
 	"tangled": "Discover and connect Tangled repositories", "github": "Discover and connect GitHub repositories",
-	"publication": "Review and publish ATProto records", "admin": "Administer the platform",
+	"publication": "Review and migrate private ATProto Spaces records", "admin": "Administer the platform",
 	"feedback": "Report and triage guideline feedback", "tenant": "Call the tenant skill runtime",
 	"api":     "Call the raw API or inspect operations",
 	"webhook": "Manage signed Tangled push synchronization",
@@ -121,6 +121,8 @@ func writeHelp(output io.Writer, path []string) error {
 		switch prefix {
 		case "auth login":
 			fmt.Fprintln(output, "Login flags: --provider github|atproto --handle HANDLE_OR_DID\n             --service-did DID --no-browser --session-stdin")
+		case "publication publish":
+			fmt.Fprintln(output, "Migration flags: --project ID --data JSON|@file|-\nJSON fields: review_digest, private=true, public=false, space_uri, telemetry\nUse the exact digest and space_uri returned by publication review. Public publishing is unavailable.")
 		case "config set":
 			fmt.Fprintln(output, "Configuration flags: --url ORIGIN --web-url ORIGIN --project ID")
 		case "auth status", "config show", "commands", "version", "help":

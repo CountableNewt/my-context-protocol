@@ -3,6 +3,7 @@ package atidentity
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -103,6 +104,8 @@ func TestClientRejectsUnsafeConfiguration(t *testing.T) {
 		{"public client", func(c *ClientConfig) { c.PrivateKey = nil }},
 		{"missing key ID", func(c *ClientConfig) { c.KeyID = "" }},
 		{"wildcard permission", func(c *ClientConfig) { c.Collections = []string{"dev.mycontextprotocol.*"} }},
+		{"wildcard Space", func(c *ClientConfig) { c.SpaceTypes = []string{"*"} }},
+		{"injected Space", func(c *ClientConfig) { c.SpaceTypes = []string{"dev.mycontextprotocol.space.project?authority=*"} }},
 		{"injected scope", func(c *ClientConfig) { c.Collections = []string{"dev.mycontextprotocol.record?foo=bar"} }},
 		{"insecure client", func(c *ClientConfig) { c.ClientID = "http://mycontextprotocol.dev/metadata.json" }},
 		{"private callback", func(c *ClientConfig) { c.CallbackURL = "https://127.0.0.1/auth/callback" }},
@@ -193,6 +196,52 @@ func TestDynamicTangledBranchListingGrantIsExact(t *testing.T) {
 	for _, method := range []string{"org.tangled.temp.git.*", "org.tangled.temp.git.listBranchesOther", "com.atproto.repo.deleteRecord"} {
 		if dynamicRepositoryMethod(method) {
 			t.Fatal("widened Tangled method grant", method)
+		}
+	}
+}
+
+func TestProductCollectionsOnlyGrantPrivateOwnerSpaces(t *testing.T) {
+	config := testClientConfig(t)
+	config.Collections = []string{"dev.mycontextprotocol.data.project", "dev.mycontextprotocol.data.telemetry", "com.atproto.lexicon.schema", "org.tangled.graph.attestation"}
+	config.SpaceTypes = []string{ProjectSpaceType, ProjectSpaceType}
+	_, metadata, err := NewClient(config, oauth.NewMemStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceScopes := 0
+	for _, scope := range strings.Fields(metadata.Scope) {
+		if strings.HasPrefix(scope, "repo:dev.mycontextprotocol.data.") {
+			t.Fatal("public product grant survived", scope)
+		}
+		if !strings.HasPrefix(scope, "space:") {
+			continue
+		}
+		spaceScopes++
+		kind, raw, ok := strings.Cut(strings.TrimPrefix(scope, "space:"), "?")
+		query, err := url.ParseQuery(raw)
+		if !ok || err != nil || kind != ProjectSpaceType || query.Get("authority") != "self" || query.Get("manage") != "create" || len(query["manage"]) != 1 {
+			t.Fatal("invalid Space boundary", scope)
+		}
+		actions := query["action"]
+		if len(actions) != 3 {
+			t.Fatal("unexpected Space actions", scope)
+		}
+		for _, action := range []string{"read_self", "create", "delete"} {
+			found := false
+			for _, v := range actions {
+				found = found || v == action
+			}
+			if !found {
+				t.Fatal("missing Space action", action)
+			}
+		}
+	}
+	if spaceScopes != 1 {
+		t.Fatal("missing or duplicate Space scope", metadata.Scope)
+	}
+	for _, collection := range []string{"com.atproto.lexicon.schema", "org.tangled.graph.attestation"} {
+		if !strings.Contains(metadata.Scope, "repo:"+collection+"?action=create") {
+			t.Fatal("separate public grant lost", collection)
 		}
 	}
 }

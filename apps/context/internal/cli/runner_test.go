@@ -93,3 +93,28 @@ func TestDiscoveryAndErrors(t *testing.T) {
 		t.Fatal(code, diag.String())
 	}
 }
+
+func TestPrivateSpaceConsent(t *testing.T) {
+	valid := func() map[string]any {
+		return map[string]any{"review_digest": "digest", "private": true, "space_uri": "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", "telemetry": false}
+	}
+	for _, mutate := range []func(map[string]any){
+		func(f map[string]any) { f["public"] = true },
+		func(f map[string]any) { f["public"] = "false" },
+		func(f map[string]any) { delete(f, "private") },
+		func(f map[string]any) { f["private"] = false },
+		func(f map[string]any) { delete(f, "space_uri") },
+		func(f map[string]any) { f["space_uri"] = "at://did:plc:owner/collection/key" },
+		func(f map[string]any) { delete(f, "review_digest") },
+	} {
+		fields := valid()
+		mutate(fields)
+		if privateSpaceConsent(fields) == nil {
+			t.Fatalf("accepted invalid consent: %+v", fields)
+		}
+	}
+	fields := valid()
+	if err := privateSpaceConsent(fields); err != nil || fields["public"] != false || fields["telemetry"] != false {
+		t.Fatalf("private consent changed or rejected: %+v %v", fields, err)
+	}
+}

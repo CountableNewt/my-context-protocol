@@ -3,6 +3,7 @@ package ataccount
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/atidentity"
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/bluesky-social/indigo/atproto/auth"
+	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 )
 
 var webhookGrantMethods = []string{
@@ -77,6 +79,10 @@ func TestEnvironmentMetadataDeclaresOnlyReviewedWebhookMethods(t *testing.T) {
 		if scope == "atproto" {
 			continue
 		}
+		if strings.HasPrefix(scope, "space:") {
+			assertProjectSpaceScope(t, scope)
+			continue
+		}
 		permission, err := auth.ParsePermissionString(scope)
 		if err != nil || permission.Resource != "rpc" || permission.Audience != "*" || len(permission.Endpoint) != 1 || permission.Endpoint[0] == "*" {
 			t.Fatalf("broad or invalid grant: %s", scope)
@@ -93,7 +99,57 @@ func TestEnvironmentMetadataDeclaresOnlyReviewedWebhookMethods(t *testing.T) {
 	}
 	values["TANGLED_ENABLED"] = "false"
 	_, app, err = FromEnvironment(nil, func(key string) string { return values[key] })
-	if err != nil || app.Config.ClientMetadata().Scope != "atproto" {
-		t.Fatal("feature-off metadata requested webhook authorization", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range strings.Fields(app.Config.ClientMetadata().Scope) {
+		if scope == "atproto" {
+			continue
+		}
+		assertProjectSpaceScope(t, scope)
+	}
+	values["ATPROTO_ENABLED"] = "false"
+	manager, disabled, err := FromEnvironment(nil, func(key string) string { return values[key] })
+	if err != nil || manager != nil || disabled != nil {
+		t.Fatal("disabled ATProto configured client", err)
+	}
+}
+
+func assertProjectSpaceScope(t *testing.T, scope string) {
+	t.Helper()
+	kind, raw, ok := strings.Cut(scope, "?")
+	query, err := url.ParseQuery(raw)
+	if !ok || err != nil || kind != "space:"+atidentity.ProjectSpaceType || query.Get("authority") != "self" || query.Get("manage") != "create" || len(query["action"]) != 3 {
+		t.Fatal("unexpected Space permission", scope)
+	}
+	for _, action := range query["action"] {
+		if action != "read_self" && action != "create" && action != "delete" {
+			t.Fatal("overbroad Space action", action)
+		}
+	}
+}
+
+func TestLegacyEnvironmentCannotRestorePublicProductGrants(t *testing.T) {
+	collections, spaceTypes := RecordPermissionsFromEnvironment(func(key string) string {
+		if key == "ATPROTO_RECORD_COLLECTIONS" {
+			return "dev.mycontextprotocol.data.project, dev.mycontextprotocol.data.telemetry,com.atproto.lexicon.schema"
+		}
+		return ""
+	})
+	key, err := atcrypto.GeneratePrivateKeyP256()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, metadata, err := atidentity.NewClient(atidentity.ClientConfig{ClientID: "https://mycontextprotocol.dev/client-metadata.json", CallbackURL: "https://mycontextprotocol.dev/callback", Collections: collections, SpaceTypes: spaceTypes, PrivateKey: key, KeyID: "key"}, oauth.NewMemStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(metadata.Scope, "repo:dev.mycontextprotocol.data.") || !strings.Contains(metadata.Scope, "repo:com.atproto.lexicon.schema?") {
+		t.Fatal("wrong public grants", metadata.Scope)
+	}
+	for _, scope := range strings.Fields(metadata.Scope) {
+		if strings.HasPrefix(scope, "space:") {
+			assertProjectSpaceScope(t, scope)
+		}
 	}
 }

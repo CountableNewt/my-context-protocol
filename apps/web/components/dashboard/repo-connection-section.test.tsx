@@ -294,12 +294,12 @@ describe("RepoConnectionSection GitHub access", () => {
     await waitFor(() => expect([...host.querySelectorAll("button")].find((b) => b.textContent === "Cancel migration")?.disabled).toBe(false));
   });
 
-  it("offers publication completion for a Tangled repository whose records were never published", async () => {
+  it("offers private Space migration for a Tangled repository without a private receipt", async () => {
     const reviewPublication = vi.fn();
     vi.mocked(fetchRepoConnection).mockResolvedValue({ project_id: "project-1", provider: "tangled", repo_owner: "did:plc:owner", repo_name: "skills", default_branch: "main", auth_type: "atproto", atproto_publication_completed: false });
     await render(reviewPublication);
     await waitFor(() => expect(host.textContent).toContain("Finish ATProto migration"));
-    expect(host.textContent).toContain("Select Publish records below");
+    expect(host.textContent).toContain("Select Move to private Space below");
     expect(reviewPublication).not.toHaveBeenCalled();
     expect(connectRepo).not.toHaveBeenCalled();
     await waitFor(() => expect(host.textContent).toContain("Change detection: Push Webhook"));

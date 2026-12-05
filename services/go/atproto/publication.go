@@ -40,6 +40,12 @@ func (p Publisher) Publish(ctx context.Context, owner, key string, m Mutation) (
 	if err := m.Validate(); err != nil {
 		return Reference{}, err
 	}
+	// Namespace journal keys so former public records and different private
+	// destinations cannot reuse completed receipts.
+	if m.Space != nil {
+		space := *m.Space; m.Space = &space
+		key = StableKey("space-intent", space.URI()+"\x00"+key)
+	}
 	// Own the byte slice so callers cannot mutate the durable intent mid-flight.
 	m.Record = bytes.Clone(m.Record)
 	if m.ExpectedCID != nil {

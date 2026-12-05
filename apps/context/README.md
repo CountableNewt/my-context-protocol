@@ -349,23 +349,24 @@ myctx tangled connect --project PROJECT_ID --data '{"repo_owner":"did:plc:OWNER"
 
 `tangled connect` pins `provider=tangled`; a contradictory provider is rejected
 before sending a request. Link the ATProto identity before connecting a repository.
-Private repository access is verified by the service and does not authorize public
-metadata publication.
+Private repository access is verified by the service. Migrating project metadata
+to a private Space requires a separate destination review.
 
-Review every inventory page before explicitly authorizing public owner records:
+Review every inventory page and the exact private Space destination before migrating:
 
 ```sh
 myctx publication review --project PROJECT_ID --query limit=25
 myctx publication review --project PROJECT_ID --query cursor=25 --query limit=25
-myctx publication publish --project PROJECT_ID --data '{"review_digest":"EXACT_REVIEWED_DIGEST","public":true,"telemetry":false}'
+myctx publication publish --project PROJECT_ID --data '{"review_digest":"EXACT_REVIEWED_DIGEST","public":false,"private":true,"space_uri":"EXACT_REVIEWED_SPACE_URI","telemetry":false}'
 myctx publication verify --project PROJECT_ID --timeout 60s
 myctx publication reconcile --project PROJECT_ID
 myctx publication conflict --project PROJECT_ID
 ```
 
-Publication is public and deletion cannot recall replicated copies. Existing
-telemetry requires renewed, separate `telemetry=true` consent; prior opt-in is
-insufficient. A changed digest requires a fresh review. A pending response is
+Public publishing is unavailable. `private=true` authorizes only the reviewed
+Space URI and digest. Existing telemetry and request history require separate
+`telemetry=true` consent; prior opt-in is insufficient. Credentials and operational
+state remain in the application’s private database. A changed digest requires a fresh review. A pending response is
 incomplete; repeat the exact request to continue its durable bounded work.
 Reconciliation also supports bounded retries.
 
