@@ -34,9 +34,12 @@ successors with bounded resumable checkpoints. Verify the exact destination,
 owner, typed content, references, and CIDs before changing the SQL projection.
 Never fall back to public records if a Space or its permissions are unavailable.
 
-Retain commit-chain ancestors. Payload deletion requires a separately verified
-retention strategy; do not pretend that an unconditional Space delete supports
-the old repository-CAS garbage collector.
+Retain commit-chain ancestors and pin the original root CID. Every payload key
+binds its unique successor slot; later valid generations cannot revive retired
+keys. Physical collection checks this identity and current receipts before deleting
+unreachable payloads. This deliberately writes a complete snapshot per transition,
+which increases remote writes and needs hosted latency acceptance. Unconditional
+Space deletion is never presented as repository compare-and-swap.
 
 ## Rollout
 
@@ -51,12 +54,29 @@ records is a separate, bounded cleanup after the private destination is verified
 Hosted migration and deployment require actual PDS support, renewed authorization,
 and Chrome/CLI acceptance. Local tests are not evidence of a live migration.
 
+### Schema authority and permission retirement
+
+The new `dev.mycontextprotocol.space` namespace requires its own
+`_lexicon.space.mycontextprotocol.dev` TXT delegation to the reviewed schema
+authority DID. There is no parent delegation fallback. Use `cmd/lexicon --dry-run`
+to review the complete DNS manifest, then publish and independently verify the
+Space declaration, private request-history schema, and private permission set.
+
+`dev.mycontextprotocol.data.authRecords` remains resolvable but grants no
+permissions. Updating an already-published copy requires the narrowly scoped
+revoke-all retirement supported by the schema publisher. This exception applies
+only to that exact prior public product permission set; it cannot add grants or
+change unrelated permissions. The new `dev.mycontextprotocol.space.authRecords`
+set grants owner-only `read_self`, immutable record creation/deletion, and personal
+Space creation. Previously issued sessions need renewed Spaces authorization;
+retiring a schema does not retroactively revoke a still-valid OAuth access token.
+
 ## Protocol references
 
 - [Spaces data guide](https://atproto.com/guides/spaces-data)
-- [Current proposal source](https://raw.githubusercontent.com/bluesky-social/proposals/main/0016-permissioned-data/README.md)
-- [Create-only record API](https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/space/createRecord.json)
-- [Space transaction API](https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/space/applyWrites.json)
+- [Reviewed proposal source](https://github.com/bluesky-social/proposals/blob/9624615ac48b9c77ee1a37967e3dc8c13865dfc9/0016-permissioned-data/README.md)
+- [Create-only record API](https://github.com/bluesky-social/atproto/blob/25646b66e8589f8b39b9e03bb2bd03143132a44d/lexicons/com/atproto/space/createRecord.json)
+- [Space transaction API](https://github.com/bluesky-social/atproto/blob/25646b66e8589f8b39b9e03bb2bd03143132a44d/lexicons/com/atproto/space/applyWrites.json)
 
 The protocol is evolving. Pin and validate the wire contract against current
 upstream schemas, including owner OAuth reads, Space policy, and URI syntax.

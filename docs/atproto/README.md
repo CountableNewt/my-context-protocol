@@ -1,5 +1,23 @@
 # ATProto and Tangled integration
 
+## Private Spaces replacement (2026-12-04)
+
+Private personal Spaces replace public product publication entirely. The hosted
+record service binds one Space to each linked owner/project, requires fresh
+consent to its exact URI, and has no public write fallback. Metadata and selected
+telemetry/history use immutable successor commits, destination-scoped receipts,
+and generation-scoped payloads. Secrets and operational state remain private in
+Turso; source bodies remain in Git. Public Lexicon schema publishing and Tangled
+operations remain separate protocol functions.
+
+Apply explicit migration `023_private_atproto_spaces`, publish the Space type and
+its DNS delegation, renew owner-only OAuth grants, then migrate reviewed projects.
+This change alone does not migrate live data, remove historical public copies, or
+establish hosted acceptance. See [the replacement and rollout requirements](spaces-replacement.md).
+The earlier public integration notes below describe the legacy storage path and
+historical rollout evidence; its public consent never authorizes private storage.
+
+
 The dashboard and Go CLI support ATProto OAuth alongside GitHub. Accounts use
 DIDs as identity; linking proves the existing session and a fresh ATProto grant.
 Handles and PDS locations are resolved again when sessions are used. Existing
