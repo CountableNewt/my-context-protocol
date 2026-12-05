@@ -169,8 +169,8 @@ op('agent.readResource',{'uri':string()},obj({'contents':array(ref('resourceCont
 op('agent.getPrompt',{'name':string(),'arguments':array(obj({'name':string(),'value':string()},['name','value']))},obj({'description':string(),'messages':array(ref('message'))},['messages']),['name'])
 for name in ['subscribeResource','unsubscribeResource']:op('agent.'+name,{'uri':string()},obj({}),['uri'])
 
-op('publication.getReview',{**P,'include_telemetry':boolean(),'cursor':integer(minimum=0),'limit':integer(minimum=1,maximum=100)},obj({'owner_did':string(),'project_id':string(),'digest':string(),'entry_count':integer(),'has_telemetry':boolean(),'warnings':strings(),'entries_json':string(),'next_cursor':integer()},['owner_did','project_id','digest','entry_count','has_telemetry','warnings','entries_json']),P)
-op('publication.publishReview',{**P,'review_digest':string(),'public':boolean(),'telemetry':boolean()},obj({'status':string(),'digest':string(),'completed':integer(),'total':integer(),'uri':string(),'cid':string()},['status','digest']),['project_id','review_digest','public','telemetry'])
+op('publication.getReview',{**P,'include_telemetry':boolean(),'cursor':integer(minimum=0),'limit':integer(minimum=1,maximum=100)},obj({'owner_did':string(),'project_id':string(),'digest':string(),'space_uri':string(),'entry_count':integer(),'has_telemetry':boolean(),'warnings':strings(),'entries_json':string(),'next_cursor':integer()},['owner_did','project_id','digest','entry_count','has_telemetry','warnings','entries_json']),P)
+op('publication.publishReview',{**P,'review_digest':string(),'public':boolean(),'private':boolean(),'space_uri':string(),'telemetry':boolean()},obj({'status':string(),'digest':string(),'completed':integer(),'total':integer(),'uri':string(),'cid':string()},['status','digest']),['project_id','review_digest','public','telemetry'])
 op('publication.reconcileProject',P,obj({'status':string()},['status']),P)
 op('publication.verifyProject',P,obj({**fields('status owner_did project_id'),'checked_records':integer(minimum=0),'collections':array(obj({'collection':string(),'checked_records':integer(minimum=0)},['collection','checked_records'])),'issues':array(obj(fields('code message uri expected_cid actual_cid'),['code','message']))},['status','owner_did','project_id','checked_records','collections','issues']),P)
 
@@ -208,8 +208,14 @@ def generate():
             name = group + ('.authAdmin' if admin else '.authClient')
             schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':('Admin ' if admin else '') + group.split('.')[-1].capitalize() + ' access','detail':'Call the published operations for this capability. Account authorization, ownership and administrator restrictions still apply.','permissions':[{'type':'permission','resource':'rpc','inheritAud':True,'lxm':methods}]}}}
     record_types = sorted(path.stem for path in (ROOT/'lexicons').glob('dev.mycontextprotocol.data.*.json') if json.loads(path.read_text()).get('defs',{}).get('main',{}).get('type') == 'record')
+    space_type = PREFIX + 'space.project'
+    schemas[space_type] = {'lexicon':1,'id':space_type,'defs':{'main':{'type':'space','key':'any','title':'Private project data','description':'Owner-controlled project metadata, releases, feedback, opted-in usage telemetry and bounded request history. Skill source files remain in Git; credentials and operational secrets are excluded.','collections':record_types}}}
     name = 'dev.mycontextprotocol.data.authRecords'
-    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Public project records','detail':'Create, update and delete public project metadata, releases, feedback and opted-in telemetry. Public copies may be replicated. Skill files remain in Git.','permissions':[{'type':'permission','resource':'repo','collection':record_types,'action':['create','update','delete']}]}}}
+    # Retain the published name so old includes resolve, while removing every
+    # public product write grant. Existing sessions must reconnect for Spaces.
+    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Retired public project access','detail':'Public project storage is retired. This set grants no access. Reconnect to authorize private project Spaces.','permissions':[]}}}
+    name = PREFIX + 'space.authRecords'
+    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Private project data','detail':'Read your own private project data, create immutable project metadata and telemetry records, remove retained records, and create personal project Spaces. Skill files remain in Git.','permissions':[{'type':'permission','resource':'space','spaceType':space_type,'authority':'self','collection':record_types,'action':['read_self','create','delete'],'manage':['create']}]}}}
     return manifest,schemas,metadata
 
 def ts_type(schema):

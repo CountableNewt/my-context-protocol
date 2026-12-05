@@ -17,6 +17,13 @@
             },
             "maxLength": 1000,
             "type": "array"
+          },
+          "previous": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef"
+          },
+          "runId": {
+            "type": "string"
           }
         },
         "required": [

@@ -6277,6 +6277,9 @@
                 "digest": {
                   "type": "string"
                 },
+                "space_uri": {
+                  "type": "string"
+                },
                 "entry_count": {
                   "type": "integer"
                 },
@@ -6353,6 +6356,12 @@
                 },
                 "public": {
                   "type": "boolean"
+                },
+                "private": {
+                  "type": "boolean"
+                },
+                "space_uri": {
+                  "type": "string"
                 },
                 "telemetry": {
                   "type": "boolean"
@@ -8125,18 +8134,66 @@
         }
       }
     },
+    "dev.mycontextprotocol.space.project": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.space.project",
+      "defs": {
+        "main": {
+          "type": "space",
+          "key": "any",
+          "title": "Private project data",
+          "description": "Owner-controlled project metadata, releases, feedback, opted-in usage telemetry and bounded request history. Skill source files remain in Git; credentials and operational secrets are excluded.",
+          "collections": [
+            "dev.mycontextprotocol.data.assignment",
+            "dev.mycontextprotocol.data.capability",
+            "dev.mycontextprotocol.data.feedback",
+            "dev.mycontextprotocol.data.frontmatter",
+            "dev.mycontextprotocol.data.manifest",
+            "dev.mycontextprotocol.data.manifestShard",
+            "dev.mycontextprotocol.data.package",
+            "dev.mycontextprotocol.data.privateRequestLog",
+            "dev.mycontextprotocol.data.project",
+            "dev.mycontextprotocol.data.release",
+            "dev.mycontextprotocol.data.repository",
+            "dev.mycontextprotocol.data.repositoryIdentity",
+            "dev.mycontextprotocol.data.requestLog",
+            "dev.mycontextprotocol.data.routingRule",
+            "dev.mycontextprotocol.data.runtimeOverride",
+            "dev.mycontextprotocol.data.runtimeSettings",
+            "dev.mycontextprotocol.data.telemetry",
+            "dev.mycontextprotocol.data.tool",
+            "dev.mycontextprotocol.data.usageReport",
+            "dev.mycontextprotocol.data.validation"
+          ]
+        }
+      }
+    },
     "dev.mycontextprotocol.data.authRecords": {
       "lexicon": 1,
       "id": "dev.mycontextprotocol.data.authRecords",
       "defs": {
         "main": {
           "type": "permission-set",
-          "title": "Public project records",
-          "detail": "Create, update and delete public project metadata, releases, feedback and opted-in telemetry. Public copies may be replicated. Skill files remain in Git.",
+          "title": "Retired public project access",
+          "detail": "Public project storage is retired. This set grants no access. Reconnect to authorize private project Spaces.",
+          "permissions": []
+        }
+      }
+    },
+    "dev.mycontextprotocol.space.authRecords": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.space.authRecords",
+      "defs": {
+        "main": {
+          "type": "permission-set",
+          "title": "Private project data",
+          "detail": "Read your own private project data, create immutable project metadata and telemetry records, remove retained records, and create personal project Spaces. Skill files remain in Git.",
           "permissions": [
             {
               "type": "permission",
-              "resource": "repo",
+              "resource": "space",
+              "spaceType": "dev.mycontextprotocol.space.project",
+              "authority": "self",
               "collection": [
                 "dev.mycontextprotocol.data.assignment",
                 "dev.mycontextprotocol.data.capability",
@@ -8145,6 +8202,7 @@
                 "dev.mycontextprotocol.data.manifest",
                 "dev.mycontextprotocol.data.manifestShard",
                 "dev.mycontextprotocol.data.package",
+                "dev.mycontextprotocol.data.privateRequestLog",
                 "dev.mycontextprotocol.data.project",
                 "dev.mycontextprotocol.data.release",
                 "dev.mycontextprotocol.data.repository",
@@ -8159,9 +8217,12 @@
                 "dev.mycontextprotocol.data.validation"
               ],
               "action": [
+                "read_self",
                 "create",
-                "update",
                 "delete"
+              ],
+              "manage": [
+                "create"
               ]
             }
           ]
@@ -10367,6 +10428,9 @@
           "digest": {
             "type": "string"
           },
+          "space_uri": {
+            "type": "string"
+          },
           "entry_count": {
             "type": "integer"
           },
@@ -10417,6 +10481,12 @@
           },
           "public": {
             "type": "boolean"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "space_uri": {
+            "type": "string"
           },
           "telemetry": {
             "type": "boolean"

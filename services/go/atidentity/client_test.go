@@ -20,7 +20,7 @@ func testClientConfig(t *testing.T) ClientConfig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ClientConfig{ClientID: "https://mycontextprotocol.dev/oauth-client-metadata.json", CallbackURL: "https://mycontextprotocol.dev/auth/atproto/callback", PrivateKey: key, KeyID: "oauth-1", Collections: []string{"dev.mycontextprotocol.project.record"}}
+	return ClientConfig{ClientID: "https://mycontextprotocol.dev/oauth-client-metadata.json", CallbackURL: "https://mycontextprotocol.dev/auth/atproto/callback", PrivateKey: key, KeyID: "oauth-1", Collections: []string{"com.atproto.lexicon.schema"}}
 }
 
 func TestClientMetadataAndNetworkPolicy(t *testing.T) {
@@ -36,7 +36,7 @@ func TestClientMetadataAndNetworkPolicy(t *testing.T) {
 		t.Fatalf("unsafe client metadata: %+v", metadata)
 	}
 	for _, action := range []string{"create", "update", "delete"} {
-		if !strings.Contains(metadata.Scope, "repo:dev.mycontextprotocol.project.record?action="+action) {
+		if !strings.Contains(metadata.Scope, "repo:com.atproto.lexicon.schema?action="+action) {
 			t.Fatalf("missing collection action %s", action)
 		}
 	}
@@ -202,7 +202,7 @@ func TestDynamicTangledBranchListingGrantIsExact(t *testing.T) {
 
 func TestProductCollectionsOnlyGrantPrivateOwnerSpaces(t *testing.T) {
 	config := testClientConfig(t)
-	config.Collections = []string{"dev.mycontextprotocol.data.project", "dev.mycontextprotocol.data.telemetry", "com.atproto.lexicon.schema", "org.tangled.graph.attestation"}
+	config.Collections = []string{"dev.mycontextprotocol.project.record", "dev.mycontextprotocol.data.project", "dev.mycontextprotocol.data.telemetry", "com.atproto.lexicon.schema", "org.tangled.graph.attestation"}
 	config.SpaceTypes = []string{ProjectSpaceType, ProjectSpaceType}
 	_, metadata, err := NewClient(config, oauth.NewMemStore())
 	if err != nil {
@@ -210,7 +210,7 @@ func TestProductCollectionsOnlyGrantPrivateOwnerSpaces(t *testing.T) {
 	}
 	spaceScopes := 0
 	for _, scope := range strings.Fields(metadata.Scope) {
-		if strings.HasPrefix(scope, "repo:dev.mycontextprotocol.data.") {
+		if strings.HasPrefix(scope, "repo:dev.mycontextprotocol.") {
 			t.Fatal("public product grant survived", scope)
 		}
 		if !strings.HasPrefix(scope, "space:") {

@@ -1,0 +1,34 @@
+{
+  "lexicon": 1,
+  "id": "dev.mycontextprotocol.space.project",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "any",
+      "title": "Private project data",
+      "description": "Owner-controlled project metadata, releases, feedback, opted-in usage telemetry and bounded request history. Skill source files remain in Git; credentials and operational secrets are excluded.",
+      "collections": [
+        "dev.mycontextprotocol.data.assignment",
+        "dev.mycontextprotocol.data.capability",
+        "dev.mycontextprotocol.data.feedback",
+        "dev.mycontextprotocol.data.frontmatter",
+        "dev.mycontextprotocol.data.manifest",
+        "dev.mycontextprotocol.data.manifestShard",
+        "dev.mycontextprotocol.data.package",
+        "dev.mycontextprotocol.data.privateRequestLog",
+        "dev.mycontextprotocol.data.project",
+        "dev.mycontextprotocol.data.release",
+        "dev.mycontextprotocol.data.repository",
+        "dev.mycontextprotocol.data.repositoryIdentity",
+        "dev.mycontextprotocol.data.requestLog",
+        "dev.mycontextprotocol.data.routingRule",
+        "dev.mycontextprotocol.data.runtimeOverride",
+        "dev.mycontextprotocol.data.runtimeSettings",
+        "dev.mycontextprotocol.data.telemetry",
+        "dev.mycontextprotocol.data.tool",
+        "dev.mycontextprotocol.data.usageReport",
+        "dev.mycontextprotocol.data.validation"
+      ]
+    }
+  }
+}

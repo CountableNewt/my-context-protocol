@@ -73,7 +73,7 @@ func NewClient(c ClientConfig, store oauth.ClientAuthStore) (*oauth.ClientApp, o
 		}
 		// Old deployment configuration must never restore public product writes.
 		// Product metadata now has one private, owner-scoped storage destination.
-		if strings.HasPrefix(collection, "dev.mycontextprotocol.data.") {
+		if strings.HasPrefix(collection, "dev.mycontextprotocol.") {
 			if !slices.Contains(spaceTypes, ProjectSpaceType) {
 				spaceTypes = append(spaceTypes, ProjectSpaceType)
 			}

@@ -106,7 +106,8 @@ class CLITests(unittest.TestCase):
                             args += [flag, value]
                             required_ids[field] = value
                     if method == "POST":
-                        args += ["--data", "{}"]
+                        payload = {"private": True, "public": False, "space_uri": "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", "review_digest": "reviewed"} if operation["name"] == "publication publish" else {}
+                        args += ["--data", json.dumps(payload)]
                     result = self.run_cli(*args, "--url", origin, env=dict(self.env, MYCTX_TOKEN="method-token"))
                     self.assertEqual(result.returncode, 0, result.stderr)
                     actual_method, path, headers, body = received[-1]
@@ -417,7 +418,7 @@ class CLITests(unittest.TestCase):
             self.assertTrue(json.loads(received[-1][3])["is_private"])
             for command, method, path, data in [
                 ("review", "GET", "/api/projects/project/atproto/publication", None),
-                ("publish", "POST", "/api/projects/project/atproto/publication", '{"review_digest":"reviewed","public":true,"telemetry":false}'),
+                ("publish", "POST", "/api/projects/project/atproto/publication", '{"review_digest":"reviewed","public":false,"private":true,"space_uri":"at:space/did:plc:owner/dev.mycontextprotocol.space.project/project","telemetry":false}'),
                 ("verify", "POST", "/api/projects/project/atproto/verify", None),
                 ("reconcile", "POST", "/api/projects/project/atproto/reconcile", None),
                 ("conflict", "GET", "/api/projects/project/atproto/conflict", None),

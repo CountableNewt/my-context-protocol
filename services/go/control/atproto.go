@@ -15,7 +15,7 @@ import (
 
 type CanonicalRecords interface {
 	Scope(context.Context, string, string) (context.Context, error)
-	WithEngine(context.Context, string, func(context.Context, string, *domainrecords.Engine) error) error
+	WithEngine(context.Context, string, string, func(context.Context, string, *domainrecords.Engine) error) error
 	IsCanonical(context.Context, string, string) (bool, error)
 	Reconcile(context.Context, string, string) error
 	Update(context.Context, string, string, []domainrecords.Change) error
@@ -68,7 +68,7 @@ func (s *Service) publication(r *http.Request, account, project string, parts []
 		ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
 		defer cancel()
 		report := domainrecords.VerificationReport{Status: "unavailable", ProjectID: project, Collections: []domainrecords.VerificationCollection{}, Issues: []domainrecords.VerificationIssue{}}
-		err := s.cfg.Records.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+		err := s.cfg.Records.WithEngine(ctx, account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 			report.OwnerDID = owner
 			result, err := e.VerifyReport(ctx, account, owner, project)
 			if err == nil {
@@ -91,7 +91,7 @@ func (s *Service) publication(r *http.Request, account, project string, parts []
 	// Reconciliation must remain available while an audit blocks normal reads.
 	// Complete the owner repair audit before resuming any durable native intent.
 	if len(parts) == 1 && parts[0] == "reconcile" && r.Method == "POST" {
-		err := s.cfg.Records.WithEngine(r.Context(), account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+		err := s.cfg.Records.WithEngine(r.Context(), account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 			return e.Audit(ctx, account, owner, project)
 		})
 		if err == nil {
@@ -113,7 +113,7 @@ func (s *Service) publication(r *http.Request, account, project string, parts []
 	r = r.WithContext(ctx)
 	var result any
 	status := 200
-	err = s.cfg.Records.WithEngine(r.Context(), account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	err = s.cfg.Records.WithEngine(r.Context(), account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 
 		if len(parts) != 1 || parts[0] != "publication" {
 			return missing("Not found")
@@ -162,7 +162,7 @@ func (s *Service) publication(r *http.Request, account, project string, parts []
 			if len(entries) > 2<<20 {
 				return apiError{413, "Publication page is too large; reduce limit"}
 			}
-			result = row{"owner_did": owner, "project_id": project, "digest": review.Digest, "entry_count": len(review.Entries), "has_telemetry": review.HasTelemetry, "warnings": review.Warnings, "entries_json": string(entries)}
+			result = row{"owner_did": owner, "project_id": project, "digest": review.Digest, "entry_count": len(review.Entries), "has_telemetry": review.HasTelemetry, "warnings": review.Warnings, "space_uri": review.SpaceURI, "entries_json": string(entries)}
 			if end < len(review.Entries) {
 				result.(row)["next_cursor"] = end
 			}
@@ -209,7 +209,7 @@ func recordError(err error) error {
 		return apiError{503, "Canonical records are missing or invalid; repair owner records and reconcile"}
 	}
 	if errors.Is(err, domainrecords.ErrConsent) {
-		return apiError{409, "Review and explicitly authorize public data and telemetry publication"}
+		return apiError{409, "Review and explicitly authorize private Space storage and telemetry migration"}
 	}
 	if errors.Is(err, domainrecords.ErrChanged) {
 		return apiError{409, "Project changed; review publication again"}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/atproto"
 )
@@ -17,19 +18,23 @@ func (e Engine) Verify(ctx context.Context, account, owner, project string) (Rev
 }
 
 func (e Engine) verify(ctx context.Context, account, owner, project string, tracker *verificationTracker) (Review, error) {
+	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	defer cancel()
+	e.ReadOnly = true
 	if err := e.owner(ctx, account, owner); err != nil {
 		return Review{}, err
 	}
 	m, ref, err := e.readManifest(ctx, owner, project)
 	if err != nil {
-		manifest := placeholder(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project))
+		manifest := e.mutation(owner, Namespace+"manifest", e.manifestKey(project, ""))
 		return Review{}, tracker.failing(err, atproto.Reference{URI: manifest.URI()}, "ManifestReadFailed", errors.Is(err, ErrInvalidCanonical) || errors.Is(err, atproto.ErrInvalidResponse))
 	}
-	if tracker != nil && ref.URI != placeholder(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project)).URI() {
+	if tracker != nil && e.Space == nil && ref.URI != placeholder(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project)).URI() {
 		return Review{}, tracker.failing(atproto.ErrConflict, ref, "InvalidManifestIdentity", true)
 	}
+	e = e.forManifest(m)
 	tracker.checked(ref)
-	review := Review{OwnerDID: owner, ProjectID: project, Entries: []Entry{}}
+	review := Review{SpaceURI: e.spaceURI(), OwnerDID: owner, ProjectID: project, Entries: []Entry{}}
 	seen := map[string]bool{}
 	for _, shardRef := range m.Refs {
 		var shard manifest
@@ -40,7 +45,7 @@ func (e Engine) verify(ctx context.Context, account, owner, project string, trac
 			return Review{}, tracker.failing(errors.New("invalid manifest shard"), shardRef, "InvalidManifestShard", true)
 		}
 		raw, _ := json.Marshal(shard)
-		if shardRef.URI != "at://"+owner+"/"+shard.Type+"/"+atproto.StableKey(shard.Type, digest(raw)) {
+		if shardRef.URI != e.recordURI(owner, shard.Type, e.shardKey(shard.Type, raw)) {
 			return Review{}, tracker.failing(errors.New("manifest shard key does not match content identity"), shardRef, "InvalidManifestShardIdentity", true)
 		}
 		tracker.checked(shardRef)
@@ -56,11 +61,11 @@ func (e Engine) verify(ctx context.Context, account, owner, project string, trac
 			if err != nil {
 				return Review{}, tracker.failing(err, entityRef, "InvalidRecord", true)
 			}
-			encoded, err := encode(project, entry)
+			encoded, err := e.encode(project, entry)
 			if err != nil {
 				return Review{}, tracker.failing(err, entityRef, "InvalidRecord", true)
 			}
-			if entityRef.URI != "at://"+owner+"/"+encoded.Collection+"/"+encoded.Key {
+			if entityRef.URI != e.recordURI(owner, encoded.Collection, encoded.Key) {
 				return Review{}, tracker.failing(errors.New("canonical record key does not match content identity"), entityRef, "InvalidRecordIdentity", true)
 			}
 			key := entry.Table + ":" + entry.ID
@@ -70,7 +75,7 @@ func (e Engine) verify(ctx context.Context, account, owner, project string, trac
 			tracker.checked(entityRef)
 			seen[key] = true
 			d, _ := definition(entry.Table)
-			review.HasTelemetry = review.HasTelemetry || hasTelemetry(entry, d)
+			review.HasTelemetry = review.HasTelemetry || reviewTelemetry(review, entry, d)
 			review.Entries = append(review.Entries, entry)
 			if len(review.Entries) > MaxEntries {
 				return Review{}, tracker.failing(errors.New("canonical record count exceeds limit"), entityRef, "RecordLimitExceeded", true)
@@ -92,7 +97,7 @@ func (e Engine) verify(ctx context.Context, account, owner, project string, trac
 	if err != nil {
 		return Review{}, err
 	}
-	if consent.Public && !consent.Telemetry {
+	if e.authorized(consent) && !consent.Telemetry {
 		local, err = metadataOnlyReview(local)
 		if err != nil {
 			return Review{}, err

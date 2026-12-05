@@ -36,7 +36,7 @@ type Reference struct {
 }
 
 type Mutation struct {
-	Space *Space `json:"spaceNamespace,omitempty"`
+	Space      *Space          `json:"spaceNamespace,omitempty"`
 	Repo       string          `json:"repo"`
 	Collection string          `json:"collection"`
 	RKey       string          `json:"rkey"`
@@ -47,7 +47,12 @@ type Mutation struct {
 
 func (m Mutation) Validate() error {
 	if m.Space != nil {
-		if err := m.Space.Validate(); err != nil { return err }; if m.Space.Authority != m.Repo { return errors.New("Space authority must match record owner") }
+		if err := m.Space.Validate(); err != nil {
+			return err
+		}
+		if m.Space.Authority != m.Repo {
+			return errors.New("Space authority must match record owner")
+		}
 	}
 	_, didErr := syntax.ParseDID(m.Repo)
 	_, nsidErr := syntax.ParseNSID(m.Collection)
@@ -70,7 +75,10 @@ func (m Mutation) Validate() error {
 }
 
 func (m Mutation) URI() string {
-	if m.Space != nil { return m.Space.RecordURI(m.Repo,m.Collection,m.RKey) }; return "at://" + m.Repo + "/" + m.Collection + "/" + m.RKey
+	if m.Space != nil {
+		return m.Space.RecordURI(m.Repo, m.Collection, m.RKey)
+	}
+	return "at://" + m.Repo + "/" + m.Collection + "/" + m.RKey
 }
 
 type Record struct {
@@ -235,7 +243,9 @@ func (c *Client) request(ctx context.Context, method, nsid, repo string, query u
 }
 
 func (c *Client) Get(ctx context.Context, m Mutation) (Record, error) {
-	if m.Space != nil { return Record{}, errors.New("private Space records require the Space adapter") }
+	if m.Space != nil {
+		return Record{}, errors.New("private Space records require the Space adapter")
+	}
 	if err := m.Validate(); err != nil {
 		return Record{}, err
 	}
@@ -248,7 +258,9 @@ func (c *Client) Get(ctx context.Context, m Mutation) (Record, error) {
 }
 
 func (c *Client) Put(ctx context.Context, m Mutation) (Reference, error) {
-	if m.Space != nil { return Reference{}, errors.New("private Space records require the Space adapter") }
+	if m.Space != nil {
+		return Reference{}, errors.New("private Space records require the Space adapter")
+	}
 	if err := m.Validate(); err != nil {
 		return Reference{}, err
 	}
@@ -285,7 +297,9 @@ func (c *Client) Head(ctx context.Context, owner string) (string, error) {
 	return value.CID, nil
 }
 func (c *Client) delete(ctx context.Context, m Mutation, head string) error {
-	if m.Space != nil { return errors.New("private Space records require the Space adapter") }
+	if m.Space != nil {
+		return errors.New("private Space records require the Space adapter")
+	}
 	if err := m.Validate(); err != nil {
 		return err
 	}

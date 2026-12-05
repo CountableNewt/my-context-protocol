@@ -129,6 +129,8 @@ func (s *Service) runMaintenance(ctx context.Context) (row, error) {
 		for i := range categories {
 			c := &categories[i]
 			switch c.name {
+			case "private_request_logs":
+				c.sql = strings.Replace(c.sql, "WHERE timestamp<?", "WHERE NOT EXISTS(SELECT 1 FROM domain_canonical_projects p WHERE p.project_id=private_request_logs.project_id AND p.private_consent=1 AND p.telemetry_consent=1) AND timestamp<?", 1)
 			case "skill_runtime_events", "skill_usage_reports":
 				c.sql = strings.Replace(c.sql, "WHERE e.created_at", "WHERE NOT EXISTS(SELECT 1 FROM domain_canonical_projects p WHERE p.project_id=e.project_id) AND e.created_at", 1)
 			case "failed_sync_releases":

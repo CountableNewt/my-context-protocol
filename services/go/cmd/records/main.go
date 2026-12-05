@@ -15,18 +15,19 @@ import (
 	"github.com/CountableNewt/my-context-protocol/services/go/atplatform"
 	"github.com/CountableNewt/my-context-protocol/services/go/atproto"
 	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
+	"github.com/CountableNewt/my-context-protocol/services/go/recordservice"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 )
 
 type operations interface {
-	Inventory(context.Context, string, string) (domainrecords.Review, error)
+	Inventory(context.Context, string, string, bool) (domainrecords.Review, error)
 	Publish(context.Context, string, domainrecords.Review, domainrecords.Consent) (atproto.Reference, error)
 	Reconcile(context.Context, string, string) error
 	Verify(context.Context, string, string) (domainrecords.Review, error)
 }
 type options struct {
-	account, project, digest, file                        string
-	publish, reconcile, verify, dryRun, public, telemetry bool
+	account, project, digest, file, spaceURI                                         string
+	publish, reconcile, verify, dryRun, public, private, telemetry, includeTelemetry bool
 }
 type report struct {
 	Status    string                `json:"status"`
@@ -49,8 +50,11 @@ func parse(args []string) (options, error) {
 	f.BoolVar(&o.reconcile, "reconcile", false, "rebuild private projections from validated canonical owner records")
 	f.BoolVar(&o.verify, "verify", false, "read-only reconstruction and local projection comparison")
 	f.BoolVar(&o.dryRun, "dry-run", false, "read-only inventory (default)")
-	f.BoolVar(&o.public, "public-consent", false, "explicitly authorize public publication of reviewed product metadata/history")
-	f.BoolVar(&o.telemetry, "telemetry-consent", false, "separately authorize reviewed existing telemetry to become public")
+	f.BoolVar(&o.public, "public-consent", false, "retired: public product publication is no longer supported")
+	f.BoolVar(&o.private, "private-consent", false, "authorize migration to the reviewed private Space")
+	f.StringVar(&o.spaceURI, "space-uri", "", "exact private Space URI from the review")
+	f.BoolVar(&o.telemetry, "telemetry-consent", false, "separately authorize migration of existing telemetry into the private Space")
+	f.BoolVar(&o.includeTelemetry, "include-telemetry", false, "include history in the read-only review without authorizing migration")
 	if e := f.Parse(args); e != nil {
 		return o, e
 	}
@@ -69,11 +73,17 @@ func parse(args []string) (options, error) {
 	if modes > 1 {
 		return o, errors.New("choose one of --publish, --reconcile, --verify or --dry-run")
 	}
-	if o.publish && (o.digest == "" || !o.public) {
-		return o, errors.New("--publish requires --review-digest and --public-consent")
+	if o.public {
+		return o, errors.New("public product publication is retired; review a private Space migration")
 	}
-	if !o.publish && (o.public || o.telemetry || o.digest != "") {
+	if o.publish && (o.digest == "" || !o.private || o.spaceURI == "") {
+		return o, errors.New("--publish requires --review-digest, --private-consent and --space-uri")
+	}
+	if !o.publish && (o.private || o.spaceURI != "" || o.telemetry || o.digest != "") {
 		return o, errors.New("publication consent and digest flags require --publish")
+	}
+	if o.includeTelemetry && (o.publish || o.reconcile || o.verify) {
+		return o, errors.New("--include-telemetry is only available with dry-run inventory; use --telemetry-consent with --publish")
 	}
 	if o.file != "" && (o.publish || o.reconcile || o.verify) {
 		return o, errors.New("--review-file is only available with dry-run inventory")
@@ -122,7 +132,7 @@ func execute(ctx context.Context, o options, service operations, out io.Writer) 
 		result.Status = "verified"
 		result.Review = &review
 	default:
-		review, e := service.Inventory(ctx, o.account, o.project)
+		review, e := service.Inventory(ctx, o.account, o.project, o.telemetry || o.includeTelemetry)
 		if e != nil {
 			return e
 		}
@@ -134,7 +144,10 @@ func execute(ctx context.Context, o options, service operations, out io.Writer) 
 			if review.Digest != o.digest {
 				return domainrecords.ErrChanged
 			}
-			ref, e := service.Publish(ctx, o.account, review, domainrecords.Consent{ReviewDigest: o.digest, Public: o.public, Telemetry: o.telemetry})
+			if !o.private || o.public || o.spaceURI == "" || o.spaceURI != review.SpaceURI {
+				return domainrecords.ErrConsent
+			}
+			ref, e := service.Publish(ctx, o.account, review, domainrecords.Consent{ReviewDigest: o.digest, Private: true, SpaceURI: o.spaceURI, Telemetry: o.telemetry})
 			if e != nil {
 				return pendingOutput(e, &result, out)
 			}
@@ -180,7 +193,7 @@ func encode(out io.Writer, result any) error {
 
 type platformOperations struct{ p *atplatform.Platform }
 
-func (s platformOperations) Inventory(ctx context.Context, account, project string) (domainrecords.Review, error) {
+func (s platformOperations) Inventory(ctx context.Context, account, project string, includeTelemetry bool) (domainrecords.Review, error) {
 	linked, e := s.p.Accounts.Identities.ATProtoIdentity(ctx, account)
 	if e != nil {
 		return domainrecords.Review{}, e
@@ -188,10 +201,11 @@ func (s platformOperations) Inventory(ctx context.Context, account, project stri
 	if linked == nil || linked.AccountID != account {
 		return domainrecords.Review{}, errors.New("account has no linked ATProto identity")
 	}
-	return (domainrecords.Engine{DB: s.p.Raw}).Inventory(ctx, account, linked.DID, project)
+	space := recordservice.ProjectSpace(linked.DID, project)
+	return (domainrecords.Engine{DB: s.p.Raw, Space: &space}).PublicationReview(ctx, account, linked.DID, project, includeTelemetry)
 }
 func (s platformOperations) Publish(ctx context.Context, account string, review domainrecords.Review, consent domainrecords.Consent) (ref atproto.Reference, err error) {
-	err = s.p.Records.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	err = s.p.Records.WithEngine(ctx, account, review.ProjectID, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		if owner != review.OwnerDID {
 			return errors.New("linked owner changed; review again")
 		}
@@ -202,7 +216,7 @@ func (s platformOperations) Publish(ctx context.Context, account string, review 
 	return
 }
 func (s platformOperations) Reconcile(ctx context.Context, account, project string) error {
-	if err := s.p.Records.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	if err := s.p.Records.WithEngine(ctx, account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		return e.Audit(ctx, account, owner, project)
 	}); err != nil {
 		return err
@@ -210,7 +224,7 @@ func (s platformOperations) Reconcile(ctx context.Context, account, project stri
 	return s.p.Records.Reconcile(ctx, account, project)
 }
 func (s platformOperations) Verify(ctx context.Context, account, project string) (review domainrecords.Review, err error) {
-	err = s.p.Records.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	err = s.p.Records.WithEngine(ctx, account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		var err error
 		review, err = e.Verify(ctx, account, owner, project)
 		return err

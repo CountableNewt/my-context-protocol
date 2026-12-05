@@ -76,7 +76,7 @@ func fixtureSQL(t *testing.T, compiled bool) *sqlFixture {
 
 func fixtureSQLTelemetry(t *testing.T, compiled, telemetry bool) *sqlFixture {
 	t.Helper()
-	db := sqlitetest.New(t, migrations.BaselineSQL+domainrecords.MigrationSQL+atproto.MigrationSQL+providerhub.MigrationSQL+MigrationSQL+`CREATE TABLE account_atproto_identities(did TEXT PRIMARY KEY,account_id TEXT);CREATE TABLE private_switch(id TEXT PRIMARY KEY,value INTEGER NOT NULL);CREATE TABLE mcp_catalog_revisions(project_id TEXT PRIMARY KEY,revision INTEGER NOT NULL DEFAULT 0);`)
+	db := sqlitetest.New(t, migrations.BaselineSQL+domainrecords.MigrationSQL+domainrecords.SpaceMigrationSQL+atproto.MigrationSQL+providerhub.MigrationSQL+MigrationSQL+`CREATE TABLE account_atproto_identities(did TEXT PRIMARY KEY,account_id TEXT);CREATE TABLE private_switch(id TEXT PRIMARY KEY,value INTEGER NOT NULL);CREATE TABLE mcp_catalog_revisions(project_id TEXT PRIMARY KEY,revision INTEGER NOT NULL DEFAULT 0);`)
 	statements := []turso.Statement{
 		{SQL: `INSERT INTO accounts(id,github_id,login) VALUES('account',1,'owner'),('other',2,'other')`},
 		{SQL: `INSERT INTO account_atproto_identities(did,account_id) VALUES('` + testOwner + `','account')`},

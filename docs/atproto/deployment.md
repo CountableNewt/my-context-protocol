@@ -36,7 +36,7 @@ login metadata and resumed service sessions use the same scope configuration.
 
 `ATPROTO_RECORD_COLLECTIONS` is now only for separately reviewed public writes,
 such as `org.tangled.graph.attestation`. Historical
-`dev.mycontextprotocol.data.*` entries are mapped into the private project Space
+`dev.mycontextprotocol.*` entries are mapped into the private project Space
 grant and never generate public `repo:` permissions. Add
 `com.atproto.lexicon.schema` only to the authority publisher’s reviewed grant.
 Do not request `repo:*` or wildcard Space authorities. Space type declarations

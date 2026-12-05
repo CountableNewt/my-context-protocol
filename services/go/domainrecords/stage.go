@@ -37,7 +37,7 @@ func (e Engine) stageProjection(ctx context.Context, review Review) error {
 		next := min(done+50, end)
 		batch := []turso.Statement{}
 		for _, entry := range review.Entries[done:next] {
-			item, err := encode(review.ProjectID, entry)
+			item, err := e.encode(review.ProjectID, entry)
 			if err != nil {
 				return err
 			}

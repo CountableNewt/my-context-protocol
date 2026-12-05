@@ -75,6 +75,32 @@ class ContractChecks(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'missing draft schema'):
             checker.check(self.root)
 
+    def test_space_requires_resolved_record_collections(self):
+        path = self.lexicons / 'dev.mycontextprotocol.space.project.json'
+        value = json.loads(path.read_text())
+        value['defs']['main']['collections'].append('dev.mycontextprotocol.project.getProject')
+        path.write_text(json.dumps(value))
+        with self.assertRaisesRegex(AssertionError, 'unresolved space collection'):
+            checker.check(self.root)
+
+    def test_public_project_record_grants_cannot_return(self):
+        path = self.lexicons / 'dev.mycontextprotocol.data.authRecords.json'
+        value = json.loads(path.read_text())
+        value['defs']['main']['permissions'].append({'type':'permission','resource':'repo','collection':['dev.mycontextprotocol.data.project']})
+        path.write_text(json.dumps(value))
+        with self.assertRaisesRegex(AssertionError, 'public project record grants are retired'):
+            checker.check(self.root)
+
+    def test_space_grants_cannot_broaden_policy_or_owner(self):
+        path = self.lexicons / 'dev.mycontextprotocol.space.authRecords.json'
+        original = json.loads(path.read_text())
+        for field, value, message in [('authority','*','owner-only'), ('manage',['create','update'],'policy changes'), ('action',['read','create','delete'],'immutable owner')]:
+            schema = copy.deepcopy(original)
+            schema['defs']['main']['permissions'][0][field] = value
+            path.write_text(json.dumps(schema))
+            with self.subTest(field=field), self.assertRaisesRegex(AssertionError, message):
+                checker.check(self.root)
+
 
 if __name__ == '__main__':
     unittest.main()

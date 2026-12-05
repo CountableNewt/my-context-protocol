@@ -15,6 +15,10 @@ func TestScopeBlocksInvalidAuditBeforeOAuthOrNativeResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = f.db.Execute(context.Background(), turso.Statement{SQL: "UPDATE domain_canonical_projects SET private_consent=1,space_uri=? WHERE project_id='project'", Args: []turso.Value{turso.Text(ProjectSpace(testOwner, "project").URI())}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	// No OAuth manager is configured. The private audit gate must reject this
 	// before attempting account credentials or resuming a durable mutation.
 	if _, err = f.service.Scope(context.Background(), "account", "project"); !errors.Is(err, domainrecords.ErrAuditInvalid) {

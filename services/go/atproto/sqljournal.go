@@ -172,17 +172,23 @@ func ownedRecordURI(owner, uri string) bool {
 	var m Mutation
 	if strings.HasPrefix(uri, "at:space/") {
 		parts := strings.Split(uri, "/")
-		if len(parts) != 7 || parts[1] != owner || parts[4] != owner { return false }
+		if len(parts) != 7 || parts[1] != owner || parts[4] != owner {
+			return false
+		}
 		m = Mutation{Repo: owner, Collection: parts[5], RKey: parts[6], Space: &Space{Authority: parts[1], Type: parts[2], Key: parts[3]}}
 	} else {
-		prefix := "at://"+owner+"/"
-		if !strings.HasPrefix(uri,prefix) { return false }
-		parts := strings.Split(strings.TrimPrefix(uri,prefix),"/")
-		if len(parts)!=2 { return false }
-		m = Mutation{Repo:owner,Collection:parts[0],RKey:parts[1]}
+		prefix := "at://" + owner + "/"
+		if !strings.HasPrefix(uri, prefix) {
+			return false
+		}
+		parts := strings.Split(strings.TrimPrefix(uri, prefix), "/")
+		if len(parts) != 2 {
+			return false
+		}
+		m = Mutation{Repo: owner, Collection: parts[0], RKey: parts[1]}
 	}
-	m.Record, _ = json.Marshal(map[string]string{"$type":m.Collection})
-	return m.URI()==uri && m.Validate()==nil
+	m.Record, _ = json.Marshal(map[string]string{"$type": m.Collection})
+	return m.URI() == uri && m.Validate() == nil
 }
 
 // Pending returns one owner's bounded page in stable key order. The last Key is
