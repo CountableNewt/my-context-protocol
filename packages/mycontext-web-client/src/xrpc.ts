@@ -1,4 +1,4 @@
-import { XRPC_HTTP_METHODS, XRPC_NO_OUTPUT, type XRPCMethods } from "./xrpc-types";
+import { XRPC_HTTP_METHODS, XRPC_NO_OUTPUT, type XRPCMethods } from "./xrpc-types.ts";
 
 export type XRPCMethod = keyof XRPCMethods;
 

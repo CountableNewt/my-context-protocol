@@ -72,7 +72,7 @@ When the backend sets `MCP_OAUTH_ENABLED`, project and catalog API responses inc
 ├── lib/
 │   ├── api.ts            # API client
 │   ├── auth.ts           # Auth helpers
-│   ├── types.ts          # Re-exported shared types from @mycontext/web-client
+│   ├── types.ts          # Re-exported shared types from @samclemente/mycontext-web-client
 │   └── projects-api.ts   # Project API calls
 └── hooks/
 ```

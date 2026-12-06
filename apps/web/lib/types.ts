@@ -1,1 +1,1 @@
-export type * from "@mycontext/web-client";
+export type * from "@samclemente/mycontext-web-client";
