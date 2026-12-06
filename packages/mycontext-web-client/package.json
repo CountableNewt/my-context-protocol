@@ -1,19 +1,62 @@
 {
-  "name": "@mycontext/web-client",
+  "name": "@samclemente/mycontext-web-client",
   "version": "0.1.0",
-  "private": true,
+  "description": "Typed XRPC client and API types for MyContextProtocol, the service that turns a repository of SKILL.md files into an MCP endpoint.",
   "license": "MIT",
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./types": "./src/types.ts",
-    "./xrpc": "./src/xrpc.ts"
+  "author": {
+    "name": "Sam Clemente",
+    "url": "https://samclemente.me"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://tangled.org/samclemente.me/my-context-protocol",
+    "directory": "packages/mycontext-web-client"
+  },
+  "homepage": "https://tangled.org/samclemente.me/my-context-protocol/tree/main/packages/mycontext-web-client",
+  "bugs": {
+    "url": "https://tangled.org/samclemente.me/my-context-protocol/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "xrpc",
+    "atproto",
+    "skills"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./xrpc": {
+      "types": "./dist/xrpc.d.ts",
+      "import": "./dist/xrpc.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "scripts": {
-    "build": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "bun run build",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"No tests for @mycontext/web-client\""
+    "test": "echo \"No tests for @samclemente/mycontext-web-client\""
   },
   "devDependencies": {
     "typescript": "^5"

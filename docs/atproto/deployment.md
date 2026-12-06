@@ -51,7 +51,7 @@ product service. Obtain a fresh token for every mutation; retries still use the
 product operation's durable identity and may report pending publication.
 
 ```ts
-import { XRPCClient } from "@mycontext/web-client";
+import { XRPCClient } from "@samclemente/mycontext-web-client";
 
 const serviceOrigin = "https://mycontextprotocol.dev";
 const audience = "did:web:mycontextprotocol.dev#mycontextprotocol";
@@ -75,7 +75,7 @@ const { projects } = await client.call(
 
 `pds.getServiceAuth` above is an SDK adapter supplied by the integrating client;
 it is not a method exported by this package. Generated operation inputs/outputs,
-HTTP methods and owning services are exported from `@mycontext/web-client/xrpc`.
+HTTP methods and owning services are exported from `@samclemente/mycontext-web-client/xrpc`.
 Queries use URL parameters; procedures use direct JSON fields. Decimal metrics
 are strings. Optional SQL nulls are omitted from XRPC views. Errors have
 `error` and `message`; 202 results explicitly represent incomplete publication.

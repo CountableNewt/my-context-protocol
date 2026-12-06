@@ -79,6 +79,16 @@ Current recovery uses the [Go snapshot and rollback workflow](services/go/snapsh
 
 The repository retains the original backend history. The frontend was merged through `git subtree` from the archived `Stygian-Tech/my-context-protocol-frontend` repository. Earlier Fly/Supabase deployments and Railway deployment configuration are historical, not active deployment instructions.
 
+## Published packages
+
+[`@samclemente/mycontext-web-client`](packages/mycontext-web-client) — the typed XRPC
+client — is published to npm (browsable on [npmx](https://npmx.dev)) and to
+[ATPkgs](https://atpkgs.easrng.net/) as `@samclemente.me/mycontext-web-client`, and is
+versioned with `web-client-vX.Y.Z` tags on
+[Tangled](https://tangled.org/samclemente.me/my-context-protocol/tags). The backend API
+contract in [`packages/mycontext-api-contract`](packages/mycontext-api-contract) is
+documentation only and is not published.
+
 ## License
 
-[MIT](LICENSE).
+MIT © [Sam Clemente](https://samclemente.me) — see [LICENSE](LICENSE).

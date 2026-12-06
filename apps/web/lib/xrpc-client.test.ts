@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { XRPCClient, XRPCError } from "@mycontext/web-client";
+import { XRPCClient, XRPCError } from "@samclemente/mycontext-web-client";
 
 describe("generated XRPC client transport", () => {
   it("keeps proof-bound requests on the configured service and omits browser sessions", async () => {

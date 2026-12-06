@@ -44,6 +44,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "."),
+      "@samclemente/mycontext-web-client": path.resolve(__dirname, "../../packages/mycontext-web-client/src/index.ts"),
     },
   },
 });

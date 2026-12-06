@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { XRPC_SERVICES } from "@mycontext/web-client";
+import { XRPC_SERVICES } from "@samclemente/mycontext-web-client";
 import { getBackendOrigin, type BackendService } from "@/lib/backend-origin";
 
 const corsHeaders = {
