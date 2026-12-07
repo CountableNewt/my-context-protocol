@@ -521,3 +521,21 @@ func TestLegacyCatalogLimitDoesNotReportUndeliveredSkills(t *testing.T) {
 		t.Fatalf("reported delivery beyond returned catalog: %d %d", delivered, surfaced)
 	}
 }
+
+func TestProjectContextFailuresExplainOnlyClassifiedCauses(t *testing.T) {
+	service, _, _ := fixture(t)
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("internal PDS endpoint https://pds.internal detail"), projectUnavailable},
+		{&ProjectContextError{Message: "reconnect ATProto in the dashboard", Err: errors.New("refresh token rotated")}, "reconnect ATProto in the dashboard"},
+	} {
+		service.config.ProjectContext = func(ctx context.Context, _ Project) (context.Context, error) { return ctx, tc.err }
+		response := invoke(t, service, "initialize", "{}", "")
+		body := strings.TrimSpace(response.Body.String())
+		if response.Code != 503 || body != tc.want {
+			t.Fatalf("project context failure leaked or lost cause: %d %q", response.Code, body)
+		}
+	}
+}

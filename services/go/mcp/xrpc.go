@@ -89,7 +89,7 @@ func (s *Service) invokeXRPC(ctx context.Context, verified xrpc.Principal, op xr
 		var err error
 		ctx, err = s.config.ProjectContext(ctx, tenant.project)
 		if err != nil {
-			return xrpc.Result{}, err
+			return xrpc.Result{}, &xrpc.Error{Status: 503, Code: "ServiceUnavailable", Message: projectContextFailure(tenant.project.ID, err)}
 		}
 	}
 	snapshot, err := s.store.Snapshot(ctx, tenant.project.ID)

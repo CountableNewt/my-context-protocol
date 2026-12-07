@@ -19,6 +19,29 @@ import (
 	"unicode/utf8"
 )
 
+// ProjectContextError carries a client-safe explanation for a ProjectContext
+// failure. Other errors are logged and reported generically.
+type ProjectContextError struct {
+	Message string
+	Err     error
+}
+
+func (e *ProjectContextError) Error() string { return e.Message + ": " + e.Err.Error() }
+func (e *ProjectContextError) Unwrap() error { return e.Err }
+
+const projectUnavailable = "Canonical project is temporarily unavailable"
+
+// projectContextFailure logs the cause, which responses never expose, and
+// returns the client-facing message.
+func projectContextFailure(project string, err error) string {
+	slog.Error("MCP project context unavailable", "project_id", project, "error", err)
+	var known *ProjectContextError
+	if errors.As(err, &known) && known.Message != "" {
+		return known.Message
+	}
+	return projectUnavailable
+}
+
 type Config struct {
 	ProjectContext      func(context.Context, Project) (context.Context, error)
 	Path                string
@@ -229,7 +252,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.config.ProjectContext != nil {
 		ctx, e := s.config.ProjectContext(r.Context(), principal.Project)
 		if e != nil {
-			s.plain(w, 503, "Canonical project is temporarily unavailable")
+			s.plain(w, 503, projectContextFailure(principal.Project.ID, e))
 			return
 		}
 		r = r.WithContext(ctx)

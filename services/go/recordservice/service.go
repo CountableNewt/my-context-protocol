@@ -19,6 +19,8 @@ type Service struct {
 	Accounts  *ataccount.Manager
 	Hydrate   func(context.Context, string, string) error
 	WorkLimit int
+	// reconcile replaces Reconcile in tests that simulate owner PDS failures.
+	reconcile func(context.Context, string, string) error
 }
 
 const ProjectSpaceType = "dev.mycontextprotocol.space.project"
