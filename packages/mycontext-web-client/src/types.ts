@@ -1,12 +1,16 @@
 export type ReleaseStatus = "pending" | "ready" | "failed";
 
 export interface Project {
+  /** Initial consent-bound PDS publication completed; live verification is separate. */
+  atproto_publication_completed?: boolean;
   id: string;
   account_id: string;
   name: string;
   slug: string;
   subdomain: string;
   created_at: string;
+  /** Repository used to sync this project's skills; null when disconnected. */
+  repo_connection?: Pick<RepoConnection, "provider" | "repo_owner" | "repo_name" | "default_branch" | "owner_handle"> | null;
   custom_domain?: string | null;
   custom_domain_verified_at?: string | null;
   /** Release currently serving MCP traffic. */
@@ -20,6 +24,12 @@ export interface Project {
 }
 
 export interface RepoConnection {
+  atproto_publication_completed?: boolean;
+  /** Verified current Tangled owner handle, for display only. */
+  owner_handle?: string;
+  repository_did?: string;
+  owner_did?: string;
+  is_private?: boolean;
   project_id: string;
   provider: string;
   repo_owner: string;
@@ -27,6 +37,7 @@ export interface RepoConnection {
   default_branch: string;
   auth_type: string;
   webhook_id?: string | null;
+  github_installation_configured?: boolean;
 }
 
 /** From `GET /github/repos` (GitHub repos the OAuth token can access). */
@@ -338,6 +349,10 @@ export interface ProjectDashboardSummary {
 export type AppEnv = "local" | "dev" | "prod";
 
 export interface User {
+  github_connected?: boolean;
+  atproto_enabled?: boolean;
+  atproto_did?: string;
+  atproto_handle?: string;
   id: string;
   email?: string;
   login?: string;

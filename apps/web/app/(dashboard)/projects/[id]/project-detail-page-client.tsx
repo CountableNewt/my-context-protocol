@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import Link from "next/link";
+import { ProjectConnectionSummary } from "@/components/dashboard/project-connection-summary";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { fetchProject } from "@/lib/projects-api";
 import { ProjectNameHeader } from "@/components/dashboard/project-name-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PublicationReviewSection } from "@/components/dashboard/publication-review-section";
 import { RepoConnectionSection } from "@/components/dashboard/repo-connection-section";
 import { ReleaseTable } from "@/components/dashboard/release-table";
 import { ApiKeyManager } from "@/components/dashboard/api-key-manager";
@@ -16,16 +19,15 @@ import { McpCatalogSection } from "@/components/dashboard/mcp-catalog-section";
 import { ProjectOverviewMetrics } from "@/components/dashboard/project-overview-metrics";
 import { SkillRuntimeSection } from "@/components/dashboard/skill-runtime-section";
 import { SkillUsageSection } from "@/components/dashboard/skill-usage-section";
-import { useAuth } from "@/contexts/auth-context";
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { CopyIcon } from "lucide-react";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
 export function ProjectDetailPageClient({ projectId }: { projectId: string }) {
-  const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [publicationReviewRequest, setPublicationReviewRequest] = useState<{ projectId: string; nonce: number } | null>(null);
 
   // Legacy connect callbacks omit tab; mount the repository flow to consume the callback.
   const tab = searchParams.get("github_app_installed") === "1"
@@ -87,6 +89,7 @@ export function ProjectDetailPageClient({ projectId }: { projectId: string }) {
       );
     }
     return (
+      <div className="space-y-4">
       <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">
         <p className="font-medium text-destructive">Failed to load project.</p>
         {error instanceof ApiError ? (
@@ -96,6 +99,8 @@ export function ProjectDetailPageClient({ projectId }: { projectId: string }) {
         ) : (
           <p className="text-muted-foreground text-xs">{String(error)}</p>
         )}
+      </div>
+      {error instanceof ApiError && error.status === 503 && <PublicationReviewSection key={projectId} projectId={projectId} />}
       </div>
     );
   }
@@ -142,6 +147,11 @@ export function ProjectDetailPageClient({ projectId }: { projectId: string }) {
           <TabsTrigger value="logs">Logs</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="space-y-4">
+          <div className="space-y-3 rounded-lg border p-4">
+            <h3 className="font-medium">Repository connection</h3>
+            <ProjectConnectionSummary project={project} />
+            <Link href={`/projects/${projectId}?tab=repo`} className="inline-block text-sm underline underline-offset-4">Manage connection</Link>
+          </div>
           <ProjectOverviewMetrics projectId={projectId} />
           <div className="rounded-lg border p-4">
             <h3 className="font-medium">Project Info</h3>
@@ -164,10 +174,11 @@ export function ProjectDetailPageClient({ projectId }: { projectId: string }) {
             </dl>
           </div>
           <McpCatalogSection projectId={projectId} />
-          <CustomDomainSection projectId={projectId} isPro={user?.plan === "pro"} />
+          <CustomDomainSection projectId={projectId} />
         </TabsContent>
-        <TabsContent value="repo">
-          <RepoConnectionSection projectId={projectId} />
+        <TabsContent value="repo" className="space-y-5">
+          <RepoConnectionSection projectId={projectId} onReviewPublication={() => setPublicationReviewRequest((prior) => ({ projectId, nonce: (prior?.nonce ?? 0) + 1 }))} />
+          <PublicationReviewSection key={projectId} projectId={projectId} reviewRequest={publicationReviewRequest?.projectId === projectId ? publicationReviewRequest.nonce : 0} />
         </TabsContent>
         <TabsContent value="releases">
           <ReleaseTable projectId={projectId} />

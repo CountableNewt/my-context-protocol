@@ -1,5 +1,7 @@
 # PostgreSQL to durable SQLite
 
+> Historical migration record. The referenced Swift gateway, Railway configuration and one-time scripts were removed after the Go/Vercel/Turso cutover. These are not current deployment instructions; use `services/go/snapshotimport/README.md` for active snapshot tooling. Retrieve retired source from Git history when investigating this record.
+
 This procedure prepares a database artifact and a controlled Gateway cutover. It does not change
 live Railway resources. Rehearse in Development with the exact Gateway revision before Production.
 The source PostgreSQL service and its backups remain available throughout acceptance.
@@ -14,7 +16,7 @@ The source PostgreSQL service and its backups remain available throughout accept
   `PGUSER`, `PGPASSWORD` or `PGSERVICE`; connection strings and passwords are never command arguments.
 - Use a source role with complete visibility (table owner, superuser or `BYPASSRLS`). Export sets
   `row_security=off` so policies that would silently hide rows instead cause an export failure.
-- Preserve `ENCRYPTION_KEY`, authentication secrets, GitHub and Stripe configuration. Existing
+- Preserve `ENCRYPTION_KEY`, authentication secrets, GitHub configuration. Existing
   encrypted credentials and sessions are copied and need the same keys to remain usable.
 - Keep snapshots, database files and verification reports outside the repository. Snapshots include
   tokens, session payloads and private skill data. Both export and imported output use mode `0600`.
@@ -28,7 +30,7 @@ The source PostgreSQL service and its backups remain available throughout accept
    swift build -c release --product App
    APP_ENV=local DATABASE_DRIVER=sqlite SQLITE_PATH=/absolute/private/schema.sqlite \
      SEED_LOCAL_FIXTURES=0 DISABLE_ADMIN_ANALYTICS_ROLLUP_SCHEDULER=1 \
-     DISABLE_SKILL_USAGE_RETENTION_SCHEDULER=1 DISABLE_STRIPE_RECONCILIATION_SCHEDULER=1 \
+     DISABLE_SKILL_USAGE_RETENTION_SCHEDULER=1 \
      .build/release/App migrate --yes
    ```
 

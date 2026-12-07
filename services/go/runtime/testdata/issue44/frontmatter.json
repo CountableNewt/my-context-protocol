@@ -1,0 +1,11 @@
+{
+  "mycontext-skill-maintenance": "name: mycontext-skill-maintenance\ndescription: Audit, update, retire, synchronize, and activate a source-backed MyContextProtocol skills catalog using the myctx CLI.",
+  "release-verification": "name: release-verification\ndescription: Verify releases, deployment promotions, and CI optimizations with revision-specific evidence and relevant user acceptance. Use when shipping a change, checking a deployment, or comparing build and cache performance.",
+  "skills-contribution-workflow": "name: skills-contribution-workflow\ndescription: Improve agent skills, turn demonstrated workflow gaps into reusable guidance, and choose project-local versus central placement with MyContextProtocol publication in mind.",
+  "skills-feedback-loop": "name: skills-feedback-loop\ndescription: Improve the central skills repository from demonstrated agent-workflow failures using Tangled and MyContextCLI. Use when a skill is missing, stale, ambiguous, misrouted, or repeatedly bypassed, or when the user requests a skills quality review.",
+  "sqlite-operations": "name: sqlite-operations\ndescription: Plan and verify SQLite persistence changes, database cutovers, backup restoration, and lock-contention fixes. Use when migrating to SQLite, changing its deployment storage, or diagnosing SQLite transaction contention.",
+  "supabase-best-practices": "name: supabase-best-practices\ndescription: Design and verify PostgreSQL or Supabase schemas, normalization, query performance, committed migrations, and reproducible local database bootstrap.",
+  "swift-strict-concurrency": "name: swift-strict-concurrency\ndescription: Preserve Swift 6 strict concurrency and warnings-as-errors policies while fixing actor isolation, Sendable, and shared-state diagnostics in native or server-side Swift.",
+  "tangled-workflow": "name: tangled-workflow\ndescription: Track implementation, plans, blockers, commits, and pull requests in Tangled when the repository uses Tangled as its canonical forge.",
+  "ui-grammar": "name: ui-grammar\ndescription: Write or review interface labels, headings, buttons, and count-driven messages for consistent title case and grammatical agreement."
+}

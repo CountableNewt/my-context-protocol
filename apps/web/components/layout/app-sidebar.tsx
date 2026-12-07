@@ -27,7 +27,6 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboardIcon,
   FolderIcon,
-  CreditCardIcon,
   ShieldIcon,
   ChevronRightIcon,
   UserCircleIcon,
@@ -35,13 +34,12 @@ import {
 } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "Overview", icon: LayoutDashboardIcon },
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboardIcon },
   { href: "/projects", label: "Projects", icon: FolderIcon },
 ] as const;
 
 const footerNavItems = [
   { href: "/account", label: "Account", icon: UserCircleIcon },
-  { href: "/billing", label: "Billing", icon: CreditCardIcon },
 ] as const;
 
 const PROJECTS_ACCORDION_STORAGE_KEY = "mycontext.sidebar.projectsAccordionOpen";
@@ -303,9 +301,9 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="gap-2 pb-2 pt-2.5 pl-4 pr-2.5">
         <div className="flex min-w-0 items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
-          {/* eslint-disable-next-line @next/next/no-img-element -- favicon.ico; avoids Image ICO quirks */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- local branding asset */}
           <img
-            src="/favicon.ico"
+            src="/logo.png"
             alt=""
             width={28}
             height={28}
@@ -335,8 +333,8 @@ export function AppSidebar() {
                     );
                   }
                   const isActive =
-                    item.href === "/"
-                      ? pathname === "/"
+                    item.href === "/dashboard"
+                      ? pathname === "/dashboard"
                       : pathname.startsWith(item.href);
                   return (
                     <SidebarMenuItem
@@ -362,7 +360,7 @@ export function AppSidebar() {
           </SidebarGroup>
         </SidebarContent>
       </nav>
-      <nav aria-label="Account, billing, and sign out">
+      <nav aria-label="Account and sign out">
         <SidebarFooter className="border-0">
           <div
             aria-hidden

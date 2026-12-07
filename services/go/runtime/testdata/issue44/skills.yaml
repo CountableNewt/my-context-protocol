@@ -1,0 +1,245 @@
+---
+version: 1
+skills:
+  skills-contribution-workflow:
+    metadata:
+      exposure: resource
+      kind: operating
+      scope: task
+      activation:
+        mode: intent
+        intents:
+        - improve an existing agent skill
+        - propose a reusable agent workflow
+        - decide whether guidance belongs in a project or central catalog
+        tags:
+        - agent-skills
+        - contribution
+        examples:
+        - This skill gave incorrect routing advice; prepare an evidence-backed improvement.
+        - Turn the repeatable release workflow from this task into a shared skill
+          proposal.
+      avoid_when:
+      - The task changes application code without changing or proposing agent guidance.
+      enforcement: advisory
+      priority: 80
+      requires:
+      - capability: source.read
+        required: true
+        on_missing: warn
+      - capability: source.propose_change
+        required: false
+        on_missing: return_draft
+      conflicts_with: []
+  supabase-best-practices:
+    metadata:
+      exposure: resource
+      kind: task
+      scope: repository
+      activation:
+        mode: intent
+        intents:
+        - design or change a Postgres schema
+        - create or review a database migration
+        - diagnose query performance or local database reproducibility
+        tags:
+        - postgres
+        - supabase
+        - migrations
+        examples:
+        - Add normalized tables and a migration for team memberships.
+        - Review this slow query and its indexes before denormalizing the model.
+      avoid_when:
+      - The task only reads existing data and makes no schema, migration, policy,
+        or query change.
+      - The task does not use PostgreSQL or Supabase; SQLite-only work uses SQLite
+        guidance.
+      enforcement: advisory
+      priority: 80
+      requires:
+      - capability: source.read
+        required: true
+        on_missing: warn
+      - capability: database.inspect_schema
+        required: false
+        on_missing: warn
+      - capability: command.execute
+        required: false
+        on_missing: return_draft
+      conflicts_with: []
+  swift-strict-concurrency:
+    metadata:
+      exposure: resource
+      kind: task
+      scope: repository
+      activation:
+        mode: intent
+        intents:
+        - write or review Swift 6 code
+        - fix strict concurrency diagnostics
+        - run Swift warnings-as-errors verification
+        tags:
+        - swift
+        - concurrency
+        - verification
+        examples:
+        - Fix the Sendable warning at this Vapor request boundary.
+        - Refactor this SwiftUI service for Swift 6 strict concurrency and verify
+          the build is warning-free.
+      avoid_when:
+      - The task does not touch Swift code, Swift build settings, or Swift compiler
+        diagnostics.
+      - The request is only to explain concurrency concepts without changing or verifying
+        a Swift project.
+      enforcement: required
+      priority: 90
+      requires:
+      - capability: source.read
+        required: true
+        on_missing: fail_activation
+      - capability: command.execute
+        required: false
+        on_missing: return_draft
+      - capability: issue.create
+        required: false
+        on_missing: return_draft
+      conflicts_with: []
+  ui-grammar:
+    metadata:
+      exposure: resource
+      kind: task
+      scope: task
+      activation:
+        mode: intent
+        intents:
+        - write or review user-facing interface copy
+        - fix capitalization or count-driven grammar
+        - audit labels, buttons, headings, empty states, or errors
+        tags:
+        - user-interface
+        - copy
+        - accessibility
+        examples:
+        - Audit this component for inconsistent button capitalization.
+        - Fix the singular and plural text for the search result count.
+      avoid_when:
+      - The text is source-code terminology, a protocol value, or a brand name rather
+        than user-facing copy.
+      - The task changes only layout, color, or interaction behavior and does not
+        touch interface text.
+      enforcement: advisory
+      priority: 65
+      requires:
+      - capability: source.read
+        required: false
+        on_missing: warn
+      - capability: source.propose_change
+        required: false
+        on_missing: return_draft
+      conflicts_with: []
+  tangled-workflow:
+    metadata:
+      exposure: resource
+      kind: operating
+      scope: workspace
+      activation:
+        mode: intent
+        intents:
+        - track implementation work in Tangled
+        - plan repository work and publish feature branch waypoints
+        - prepare a Tangled pull request
+        examples:
+        - Implement the feature in this Tangled repository and track verification.
+      avoid_when:
+      - The request is a self-contained answer without tracked repository work.
+      - The repository uses another canonical forge.
+      enforcement: advisory
+      priority: 100
+      requires: []
+      conflicts_with: []
+  release-verification:
+    metadata:
+      exposure: resource
+      kind: task
+      scope: task
+      activation:
+        mode: intent
+        intents:
+        - verify a deployment or release promotion
+        - compare CI build and cache performance
+        - establish tested and deployed revision evidence
+        examples:
+        - Check the deployed feature with a signed-in account.
+        - Compare equivalent cold and warm CI runs.
+      avoid_when:
+      - The task changes application code without release, deployment, or CI performance
+        work.
+      enforcement: advisory
+      priority: 85
+      requires: []
+      conflicts_with: []
+  sqlite-operations:
+    metadata:
+      exposure: resource
+      kind: task
+      scope: repository
+      activation:
+        mode: intent
+        intents:
+        - migrate or cut over SQLite persistence
+        - verify SQLite backups and restore
+        - diagnose SQLite lock contention
+        examples:
+        - Rehearse a PostgreSQL to SQLite cutover.
+        - Fix lock errors across SQLite connection pools.
+      avoid_when:
+      - The task only changes PostgreSQL schema or queries.
+      - The task only reads existing SQLite data.
+      enforcement: advisory
+      priority: 85
+      requires: []
+      conflicts_with: []
+  mycontext-skill-maintenance:
+    metadata:
+      exposure: resource
+      kind: tool-use
+      scope: task
+      activation:
+        mode: intent
+        intents:
+        - update a MyContextProtocol skills catalog with myctx
+        - synchronize and activate a source-backed skill release
+        - retire a published agent skill
+        examples:
+        - Use myctx to publish the reviewed skill changes.
+      avoid_when:
+      - The task authors local skills without maintaining a connected MyContextProtocol
+        catalog.
+      enforcement: advisory
+      priority: 85
+      requires: []
+      conflicts_with: []
+  skills-feedback-loop:
+    metadata:
+      exposure: resource
+      kind: operating
+      scope: workspace
+      activation:
+        mode: intent
+        intents:
+        - improve skills from observed agent workflow failures
+        - close the skills feedback loop with Tangled and myctx
+        - review stale ambiguous missing or misrouted skill guidance
+        events:
+        - skill_inadequate
+        - skill_ambiguous
+        - instruction_conflict_detected
+        examples:
+        - The skill selected the wrong workflow; improve its routing and verify the
+          next release.
+      avoid_when:
+      - There is no demonstrated guidance defect and no request for a skills review.
+      enforcement: advisory
+      priority: 90
+      requires: []
+      conflicts_with: []

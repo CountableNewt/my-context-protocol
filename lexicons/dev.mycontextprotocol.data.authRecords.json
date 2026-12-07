@@ -1,0 +1,12 @@
+{
+  "lexicon": 1,
+  "id": "dev.mycontextprotocol.data.authRecords",
+  "defs": {
+    "main": {
+      "type": "permission-set",
+      "title": "Retired public project access",
+      "detail": "Public project storage is retired. This set grants no access. Reconnect to authorize private project Spaces.",
+      "permissions": []
+    }
+  }
+}

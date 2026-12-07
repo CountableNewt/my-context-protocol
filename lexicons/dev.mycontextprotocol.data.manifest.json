@@ -1,0 +1,41 @@
+{
+  "defs": {
+    "main": {
+      "key": "any",
+      "record": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "ref": "com.atproto.repo.strongRef",
+              "type": "ref"
+            },
+            "maxLength": 1000,
+            "type": "array"
+          },
+          "previous": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef"
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "digest",
+          "refs"
+        ],
+        "type": "object"
+      },
+      "type": "record"
+    }
+  },
+  "id": "dev.mycontextprotocol.data.manifest",
+  "lexicon": 1
+}
