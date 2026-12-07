@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -101,21 +102,25 @@ func main() {
 	}
 	cfg.ConnectRepository = github.ConnectRepository
 	cfg.Writeback = github.Writeback
+	cfg.ProposeSource = github.ProposeSource
+	cfg.ReadSource = github.ReadSource
 	var sync *syncservice.Service
 	var hub *providerhub.Hub
-	syncConfig := syncservice.Config{Store: syncservice.SQLStore{DB: appDB}, DecryptToken: cipher.Decrypt, InstallationToken: github.InstallationToken, WorkTimeout: 70 * time.Second}
+	syncConfig := syncservice.Config{DiagnoseFailure: providerhub.SyncFailureDiagnostic, Store: syncservice.SQLStore{DB: appDB}, DecryptToken: cipher.Decrypt, InstallationToken: github.InstallationToken, WorkTimeout: 70 * time.Second}
 	if platform != nil {
 		hub, err = platform.Repositories(github.ConnectRepository, github.Writeback, func(ctx context.Context, pid string) (map[string]any, error) {
 			if sync == nil {
 				return nil, errors.New("sync is not configured")
 			}
 			return sync.SyncProject(ctx, pid)
-		})
+		}, providerhub.SourceHandlers{Propose: github.ProposeSource, Read: github.ReadSource})
 		if err != nil {
 			log.Fatal(err)
 		}
 		cfg.ConnectRepository = hub.ConnectRepository
 		cfg.Writeback = hub.Writeback
+		cfg.ProposeSource = hub.ProposeSource
+		cfg.ReadSource = hub.ReadSource
 		cfg.ListTangledRepositories = hub.ListRepositories
 		cfg.ResolveOwnerHandle = platform.Accounts.ResolveHandle
 		cfg.ExtraMaintenance = func(ctx context.Context) (map[string]any, error) {
@@ -135,6 +140,48 @@ func main() {
 		syncConfig.Providers = map[string]syncservice.RepositoryProvider{"tangled": hub.Provider()}
 		syncConfig.ProjectContext = platform.ScopeProject
 	}
+	if platform != nil && platform.Tangled != nil {
+		hooks, hookErr := platform.Hooks(hub, cipher, os.Getenv("INTERNAL_SERVICE_TOKEN"), os.Getenv("WEBHOOK_BASE_URL"), func(ctx context.Context, project, key string) (syncservice.Job, error) {
+			return sync.Run(ctx, project, key)
+		})
+		if hookErr != nil {
+			log.Fatal(hookErr)
+		}
+		cfg.ConnectRepository = hooks.WithAutomaticRegistration(cfg.ConnectRepository)
+		cfg.ManageTangledHook = func(ctx context.Context, account, project, action string) (any, error) {
+			base, parseErr := url.Parse(os.Getenv("WEBHOOK_BASE_URL"))
+			if parseErr != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Path != "" && base.Path != "/") {
+				return nil, errors.New("Webhook origin is not configured")
+			}
+			var value any
+			var e error
+			switch action {
+			case "get":
+				value, e = hooks.Get(ctx, account, project)
+			case "setup":
+				value, e = hooks.EnsureRegistered(ctx, account, project)
+			case "rotate":
+				value, e = hooks.RotateRegistered(ctx, account, project)
+			case "disable":
+				value, e = hooks.DisableRegistered(ctx, account, project)
+			}
+			if e != nil {
+				return nil, e
+			}
+			raw, e := json.Marshal(value)
+			if e != nil {
+				return nil, e
+			}
+			var out map[string]any
+			if e = json.Unmarshal(raw, &out); e != nil {
+				return nil, e
+			}
+			if id, ok := out["hook_id"].(string); ok && id != "" {
+				out["url"] = strings.TrimRight(base.String(), "/") + "/webhooks/tangled/" + url.PathEscape(id)
+			}
+			return out, nil
+		}
+	}
 	sync, err = syncservice.New(syncConfig)
 	if err != nil {
 		log.Fatal(err)
@@ -146,6 +193,10 @@ func main() {
 	}
 	cfg.Sync = func(ctx context.Context, pid string) (map[string]any, error) {
 		result, e := sync.SyncProject(ctx, pid)
+		var failure *syncservice.FailureError
+		if errors.As(e, &failure) {
+			return result, failure
+		}
 		switch {
 		case errors.Is(e, syncservice.ErrPending):
 			return result, nil

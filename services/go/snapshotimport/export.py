@@ -64,7 +64,7 @@ def main():
     actual = objects(source)
     if not set(expected_objects).issubset(actual):
         raise ValueError('source baseline missing')
-    if any(name not in settings['allowed'] or (normalized(sql) != normalized(settings['allowed'][name]) and not (name == 'accounts' and normalized(sql) == normalized(settings['account_identity_schema']))) for name, sql in actual.items()):
+    if any(name not in settings['allowed'] or (not any(normalized(sql) == normalized(ddl) for ddl in settings['allowed'][name]) and not (name == 'accounts' and normalized(sql) == normalized(settings['account_identity_schema']))) for name, sql in actual.items()):
         raise ValueError('source schema is not shipped')
     actual = {name: sql for name, sql in actual.items() if name not in settings['excluded']}
     names = sorted(row[0] for row in source.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'") if row[0] not in settings['excluded'])

@@ -41,6 +41,12 @@
             "suspended_at": {
               "type": "string"
             },
+            "deleted_at": {
+              "type": "string"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
             "mcp_oauth_enabled": {
               "type": "boolean"
             },
@@ -184,6 +190,9 @@
         "validation": {
           "type": "object",
           "properties": {
+            "status": {
+              "type": "string"
+            },
             "is_valid": {
               "type": "boolean"
             },
@@ -584,6 +593,10 @@
             },
             "atproto_publication_completed": {
               "type": "boolean"
+            },
+            "webhook": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
             }
           },
           "required": [
@@ -593,6 +606,162 @@
             "repo_name",
             "default_branch",
             "auth_type"
+          ]
+        },
+        "tangledWebhookEvent": {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "release_id": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_id",
+            "revision",
+            "status",
+            "updated_at"
+          ]
+        },
+        "tangledWebhook": {
+          "type": "object",
+          "properties": {
+            "hook_id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "connection_id": {
+              "type": "string"
+            },
+            "repository_did": {
+              "type": "string"
+            },
+            "repository_full_name": {
+              "type": "string"
+            },
+            "actor_did": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "latest_event": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+            },
+            "registration_state": {
+              "type": "string",
+              "enum": [
+                "registered",
+                "authorization_required",
+                "spindle_required",
+                "permission_denied",
+                "pending",
+                "failed",
+                "unregistered",
+                "disabled"
+              ]
+            },
+            "registration_error": {
+              "type": "string"
+            },
+            "remote_hook_id": {
+              "type": "string"
+            },
+            "spindle_did": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "enabled"
+          ]
+        },
+        "tangledWebhookSetup": {
+          "type": "object",
+          "properties": {
+            "hook_id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "connection_id": {
+              "type": "string"
+            },
+            "repository_did": {
+              "type": "string"
+            },
+            "repository_full_name": {
+              "type": "string"
+            },
+            "actor_did": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "latest_event": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+            },
+            "registration_state": {
+              "type": "string",
+              "enum": [
+                "registered",
+                "authorization_required",
+                "spindle_required",
+                "permission_denied",
+                "pending",
+                "failed",
+                "unregistered",
+                "disabled"
+              ]
+            },
+            "registration_error": {
+              "type": "string"
+            },
+            "remote_hook_id": {
+              "type": "string"
+            },
+            "spindle_did": {
+              "type": "string"
+            },
+            "secret": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "enabled"
           ]
         },
         "repository": {
@@ -2048,6 +2217,217 @@
             "version",
             "outcome"
           ]
+        },
+        "feedback": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "skill_id": {
+              "type": "string"
+            },
+            "skill_version": {
+              "type": "string"
+            },
+            "source_path": {
+              "type": "string"
+            },
+            "source_revision": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "suggested_change": {
+              "type": "string"
+            },
+            "issue_draft_json": {
+              "type": "string"
+            },
+            "external_issue_url": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "resolution": {
+              "type": "string"
+            },
+            "resolution_kind": {
+              "type": "string"
+            },
+            "source_proposal_id": {
+              "type": "string"
+            },
+            "resolved_release_id": {
+              "type": "string"
+            },
+            "resolved_version": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "project_id",
+            "skill_id",
+            "skill_version",
+            "category",
+            "summary",
+            "status",
+            "revision",
+            "created_at"
+          ]
+        },
+        "sourceProposal": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "expected_revision": {
+              "type": "string"
+            },
+            "expected_checksum": {
+              "type": "string"
+            },
+            "pull_request_url": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "source_path": {
+              "type": "string"
+            },
+            "source_checksum": {
+              "type": "string"
+            },
+            "head_revision": {
+              "type": "string"
+            },
+            "commit_sha": {
+              "type": "string"
+            },
+            "ticket_uri": {
+              "type": "string"
+            },
+            "patch_uri": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation_id",
+            "status"
+          ]
+        },
+        "lifecycle": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "account_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "subdomain": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "custom_domain": {
+              "type": "string"
+            },
+            "custom_domain_verified_at": {
+              "type": "string"
+            },
+            "active_release_id": {
+              "type": "string"
+            },
+            "mcp_url": {
+              "type": "string"
+            },
+            "suspended_at": {
+              "type": "string"
+            },
+            "deleted_at": {
+              "type": "string"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "mcp_oauth_enabled": {
+              "type": "boolean"
+            },
+            "atproto_publication_completed": {
+              "type": "boolean"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "deletion_mode": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "restored": {
+              "type": "boolean"
+            },
+            "disconnected": {
+              "type": "boolean"
+            },
+            "credentials_revoked": {
+              "type": "boolean"
+            },
+            "releases_preserved": {
+              "type": "boolean"
+            },
+            "repository_scoped_policy_removed": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -2083,7 +2463,11 @@
           ],
           "parameters": {
             "type": "params",
-            "properties": {}
+            "properties": {
+              "include_deleted": {
+                "type": "boolean"
+              }
+            }
           },
           "output": {
             "encoding": "application/json",
@@ -2261,6 +2645,11 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256
+                },
+                "slug": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
                 }
               },
               "required": [
@@ -2866,6 +3255,12 @@
                 "schema_json": {
                   "type": "string"
                 },
+                "expected_version": {
+                  "type": "string"
+                },
+                "expected_source_checksum": {
+                  "type": "string"
+                },
                 "replace_schema": {
                   "type": "boolean"
                 },
@@ -3189,6 +3584,219 @@
             "schema": {
               "type": "ref",
               "ref": "dev.mycontextprotocol.types.defs#repositoryConnection"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.getTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.getTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.setupTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.setupTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.rotateTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.rotateTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook/rotate. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.disableTangledWebhook": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.disableTangledWebhook",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/tangled-webhook. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
             }
           }
         }
@@ -5669,6 +6277,9 @@
                 "digest": {
                   "type": "string"
                 },
+                "space_uri": {
+                  "type": "string"
+                },
                 "entry_count": {
                   "type": "integer"
                 },
@@ -5745,6 +6356,12 @@
                 },
                 "public": {
                   "type": "boolean"
+                },
+                "private": {
+                  "type": "boolean"
+                },
+                "space_uri": {
+                  "type": "string"
                 },
                 "telemetry": {
                   "type": "boolean"
@@ -6220,6 +6837,944 @@
         }
       }
     },
+    "dev.mycontextprotocol.feedback.listFeedback": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.feedback.listFeedback",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/feedback. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "skill_id": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "project_id"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "feedback": {
+                  "type": "array",
+                  "items": {
+                    "type": "ref",
+                    "ref": "dev.mycontextprotocol.types.defs#feedback"
+                  }
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "limit": {
+                  "type": "integer"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "feedback",
+                "total",
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.feedback.reportFeedback": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.feedback.reportFeedback",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/feedback. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                },
+                "skill_id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "evidence": {
+                  "type": "string",
+                  "maxLength": 8000
+                },
+                "suggested_change": {
+                  "type": "string",
+                  "maxLength": 8000
+                },
+                "create_issue": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "project_id",
+                "skill_id",
+                "version",
+                "category",
+                "summary",
+                "evidence"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "schemaVersion": {
+                  "type": "integer"
+                },
+                "feedbackId": {
+                  "type": "string"
+                },
+                "effectStatus": {
+                  "type": "string"
+                },
+                "issueDraft": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "body"
+                  ]
+                },
+                "creationAuthorized": {
+                  "type": "boolean"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "schemaVersion",
+                "feedbackId",
+                "effectStatus",
+                "issueDraft",
+                "creationAuthorized",
+                "message"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.feedback.getFeedback": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.feedback.getFeedback",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/feedback/{feedback_id}. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "feedback_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "feedback_id"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#feedback"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.feedback.updateFeedback": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.feedback.updateFeedback",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/feedback/{feedback_id}. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                },
+                "feedback_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "resolution": {
+                  "type": "string"
+                },
+                "resolution_kind": {
+                  "type": "string"
+                },
+                "source_proposal_id": {
+                  "type": "string"
+                },
+                "resolved_release_id": {
+                  "type": "string"
+                },
+                "resolved_version": {
+                  "type": "string"
+                },
+                "expected_revision": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "project_id",
+                "feedback_id",
+                "status",
+                "expected_revision"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#feedback"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.proposeSourceChange": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.proposeSourceChange",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/source-proposals. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                },
+                "operation_id": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "expected_revision": {
+                  "type": "string"
+                },
+                "expected_checksum": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id",
+                "operation_id",
+                "action",
+                "path",
+                "expected_revision"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#sourceProposal"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.getSource": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.getSource",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/source. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "path"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "checksum": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "exists": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "revision",
+                "exists"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.listSourceProposals": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.listSourceProposals",
+      "defs": {
+        "main": {
+          "type": "query",
+          "description": "control operation /projects/{project_id}/source-proposals. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "parameters": {
+            "type": "params",
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "operation_id": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "project_id"
+            ]
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "proposals": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "operation_id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "receipt_json": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "operation_id",
+                      "status",
+                      "created_at"
+                    ]
+                  }
+                },
+                "limit": {
+                  "type": "integer"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "proposals",
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.project.archiveProject": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.project.archiveProject",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/archive. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.project.restoreProject": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.project.restoreProject",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/restore. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.project.deleteProject": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.project.deleteProject",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.repository.disconnectRepository": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.repository.disconnectRepository",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/repo-connection. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.domain.removeDomain": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.domain.removeDomain",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/custom-domain. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project_id"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#domain"
+            }
+          }
+        }
+      }
+    },
+    "dev.mycontextprotocol.project.setSlug": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.project.setSlug",
+      "defs": {
+        "main": {
+          "type": "procedure",
+          "description": "control operation /projects/{project_id}/slug. Authorization and resource ownership are required.",
+          "errors": [
+            {
+              "name": "InvalidRequest"
+            },
+            {
+              "name": "AuthenticationRequired"
+            },
+            {
+              "name": "Forbidden"
+            },
+            {
+              "name": "NotFound"
+            },
+            {
+              "name": "Conflict"
+            },
+            {
+              "name": "RateLimitExceeded"
+            },
+            {
+              "name": "ServiceUnavailable"
+            }
+          ],
+          "input": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "project_id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "project_id",
+                "slug"
+              ]
+            }
+          },
+          "output": {
+            "encoding": "application/json",
+            "schema": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#project"
+            }
+          }
+        }
+      }
+    },
     "dev.mycontextprotocol.account.authClient": {
       "lexicon": 1,
       "id": "dev.mycontextprotocol.account.authClient",
@@ -6365,7 +7920,32 @@
               "lxm": [
                 "dev.mycontextprotocol.domain.getDomain",
                 "dev.mycontextprotocol.domain.setDomain",
-                "dev.mycontextprotocol.domain.verifyDomain"
+                "dev.mycontextprotocol.domain.verifyDomain",
+                "dev.mycontextprotocol.domain.removeDomain"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "dev.mycontextprotocol.feedback.authClient": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.feedback.authClient",
+      "defs": {
+        "main": {
+          "type": "permission-set",
+          "title": "Feedback access",
+          "detail": "Call the published operations for this capability. Account authorization, ownership and administrator restrictions still apply.",
+          "permissions": [
+            {
+              "type": "permission",
+              "resource": "rpc",
+              "inheritAud": true,
+              "lxm": [
+                "dev.mycontextprotocol.feedback.listFeedback",
+                "dev.mycontextprotocol.feedback.reportFeedback",
+                "dev.mycontextprotocol.feedback.getFeedback",
+                "dev.mycontextprotocol.feedback.updateFeedback"
               ]
             }
           ]
@@ -6390,7 +7970,11 @@
                 "dev.mycontextprotocol.project.createProject",
                 "dev.mycontextprotocol.project.getProject",
                 "dev.mycontextprotocol.project.updateProject",
-                "dev.mycontextprotocol.project.setActive"
+                "dev.mycontextprotocol.project.setActive",
+                "dev.mycontextprotocol.project.archiveProject",
+                "dev.mycontextprotocol.project.restoreProject",
+                "dev.mycontextprotocol.project.deleteProject",
+                "dev.mycontextprotocol.project.setSlug"
               ]
             }
           ]
@@ -6465,10 +8049,18 @@
               "lxm": [
                 "dev.mycontextprotocol.repository.connectRepository",
                 "dev.mycontextprotocol.repository.getConnection",
+                "dev.mycontextprotocol.repository.getTangledWebhook",
+                "dev.mycontextprotocol.repository.setupTangledWebhook",
+                "dev.mycontextprotocol.repository.rotateTangledWebhook",
+                "dev.mycontextprotocol.repository.disableTangledWebhook",
                 "dev.mycontextprotocol.repository.syncRepository",
                 "dev.mycontextprotocol.repository.listRepositories",
                 "dev.mycontextprotocol.repository.getSyncJob",
-                "dev.mycontextprotocol.repository.listTangledRepositories"
+                "dev.mycontextprotocol.repository.listTangledRepositories",
+                "dev.mycontextprotocol.repository.proposeSourceChange",
+                "dev.mycontextprotocol.repository.getSource",
+                "dev.mycontextprotocol.repository.listSourceProposals",
+                "dev.mycontextprotocol.repository.disconnectRepository"
               ]
             }
           ]
@@ -6542,18 +8134,66 @@
         }
       }
     },
+    "dev.mycontextprotocol.space.project": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.space.project",
+      "defs": {
+        "main": {
+          "type": "space",
+          "key": "any",
+          "title": "Private project data",
+          "description": "Owner-controlled project metadata, releases, feedback, opted-in usage telemetry and bounded request history. Skill source files remain in Git; credentials and operational secrets are excluded.",
+          "collections": [
+            "dev.mycontextprotocol.data.assignment",
+            "dev.mycontextprotocol.data.capability",
+            "dev.mycontextprotocol.data.feedback",
+            "dev.mycontextprotocol.data.frontmatter",
+            "dev.mycontextprotocol.data.manifest",
+            "dev.mycontextprotocol.data.manifestShard",
+            "dev.mycontextprotocol.data.package",
+            "dev.mycontextprotocol.data.privateRequestLog",
+            "dev.mycontextprotocol.data.project",
+            "dev.mycontextprotocol.data.release",
+            "dev.mycontextprotocol.data.repository",
+            "dev.mycontextprotocol.data.repositoryIdentity",
+            "dev.mycontextprotocol.data.requestLog",
+            "dev.mycontextprotocol.data.routingRule",
+            "dev.mycontextprotocol.data.runtimeOverride",
+            "dev.mycontextprotocol.data.runtimeSettings",
+            "dev.mycontextprotocol.data.telemetry",
+            "dev.mycontextprotocol.data.tool",
+            "dev.mycontextprotocol.data.usageReport",
+            "dev.mycontextprotocol.data.validation"
+          ]
+        }
+      }
+    },
     "dev.mycontextprotocol.data.authRecords": {
       "lexicon": 1,
       "id": "dev.mycontextprotocol.data.authRecords",
       "defs": {
         "main": {
           "type": "permission-set",
-          "title": "Public project records",
-          "detail": "Create, update and delete public project metadata, releases, feedback and opted-in telemetry. Public copies may be replicated. Skill files remain in Git.",
+          "title": "Retired public project access",
+          "detail": "Public project storage is retired. This set grants no access. Reconnect to authorize private project Spaces.",
+          "permissions": []
+        }
+      }
+    },
+    "dev.mycontextprotocol.space.authRecords": {
+      "lexicon": 1,
+      "id": "dev.mycontextprotocol.space.authRecords",
+      "defs": {
+        "main": {
+          "type": "permission-set",
+          "title": "Private project data",
+          "detail": "Read your own private project data, create immutable project metadata and telemetry records, remove retained records, and create personal project Spaces. Skill files remain in Git.",
           "permissions": [
             {
               "type": "permission",
-              "resource": "repo",
+              "resource": "space",
+              "spaceType": "dev.mycontextprotocol.space.project",
+              "authority": "self",
               "collection": [
                 "dev.mycontextprotocol.data.assignment",
                 "dev.mycontextprotocol.data.capability",
@@ -6562,6 +8202,7 @@
                 "dev.mycontextprotocol.data.manifest",
                 "dev.mycontextprotocol.data.manifestShard",
                 "dev.mycontextprotocol.data.package",
+                "dev.mycontextprotocol.data.privateRequestLog",
                 "dev.mycontextprotocol.data.project",
                 "dev.mycontextprotocol.data.release",
                 "dev.mycontextprotocol.data.repository",
@@ -6576,9 +8217,12 @@
                 "dev.mycontextprotocol.data.validation"
               ],
               "action": [
+                "read_self",
                 "create",
-                "update",
                 "delete"
+              ],
+              "manage": [
+                "create"
               ]
             }
           ]
@@ -6598,7 +8242,11 @@
       "envelope": "projects",
       "input": {
         "type": "params",
-        "properties": {}
+        "properties": {
+          "include_deleted": {
+            "type": "boolean"
+          }
+        }
       },
       "output": {
         "type": "object",
@@ -6693,6 +8341,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "required": [
@@ -7028,6 +8681,12 @@
           "schema_json": {
             "type": "string"
           },
+          "expected_version": {
+            "type": "string"
+          },
+          "expected_source_checksum": {
+            "type": "string"
+          },
           "replace_schema": {
             "type": "boolean"
           },
@@ -7238,6 +8897,106 @@
       "output": {
         "type": "ref",
         "ref": "dev.mycontextprotocol.types.defs#repositoryConnection"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.getTangledWebhook",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.setupTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.rotateTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/tangled-webhook/rotate",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhookSetup"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.disableTangledWebhook",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "DELETE",
+      "restPath": "/projects/{project_id}/tangled-webhook",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
       }
     },
     {
@@ -8669,6 +10428,9 @@
           "digest": {
             "type": "string"
           },
+          "space_uri": {
+            "type": "string"
+          },
           "entry_count": {
             "type": "integer"
           },
@@ -8719,6 +10481,12 @@
           },
           "public": {
             "type": "boolean"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "space_uri": {
+            "type": "string"
           },
           "telemetry": {
             "type": "boolean"
@@ -9047,6 +10815,579 @@
         "required": [
           "status"
         ]
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.feedback.listFeedback",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/feedback",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "skill_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "feedback": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "dev.mycontextprotocol.types.defs#feedback"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "feedback",
+          "total",
+          "limit",
+          "offset"
+        ]
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.feedback.reportFeedback",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/feedback",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "skill_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "suggested_change": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "create_issue": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "skill_id",
+          "version",
+          "category",
+          "summary",
+          "evidence"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "feedbackId": {
+            "type": "string"
+          },
+          "effectStatus": {
+            "type": "string"
+          },
+          "issueDraft": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "body"
+            ]
+          },
+          "creationAuthorized": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "feedbackId",
+          "effectStatus",
+          "issueDraft",
+          "creationAuthorized",
+          "message"
+        ]
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.feedback.getFeedback",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/feedback/{feedback_id}",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "feedback_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#feedback"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.feedback.updateFeedback",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "PATCH",
+      "restPath": "/projects/{project_id}/feedback/{feedback_id}",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "feedback_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "resolution_kind": {
+            "type": "string"
+          },
+          "source_proposal_id": {
+            "type": "string"
+          },
+          "resolved_release_id": {
+            "type": "string"
+          },
+          "resolved_version": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project_id",
+          "feedback_id",
+          "status",
+          "expected_revision"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#feedback"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.proposeSourceChange",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/source-proposals",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "string"
+          },
+          "expected_checksum": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "operation_id",
+          "action",
+          "path",
+          "expected_revision"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#sourceProposal"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.getSource",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/source",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "checksum": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "revision",
+          "exists"
+        ]
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.listSourceProposals",
+      "service": "control",
+      "method": "GET",
+      "restMethod": "GET",
+      "restPath": "/projects/{project_id}/source-proposals",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "params",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "proposals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "operation_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "receipt_json": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "operation_id",
+                "status",
+                "created_at"
+              ]
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proposals",
+          "limit",
+          "offset"
+        ]
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.project.archiveProject",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/archive",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.project.restoreProject",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/restore",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.project.deleteProject",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "DELETE",
+      "restPath": "/projects/{project_id}",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.repository.disconnectRepository",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "DELETE",
+      "restPath": "/projects/{project_id}/repo-connection",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#lifecycle"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.domain.removeDomain",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "DELETE",
+      "restPath": "/projects/{project_id}/custom-domain",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#domain"
+      }
+    },
+    {
+      "nsid": "dev.mycontextprotocol.project.setSlug",
+      "service": "control",
+      "method": "POST",
+      "restMethod": "POST",
+      "restPath": "/projects/{project_id}/slug",
+      "admin": false,
+      "noOutput": false,
+      "envelope": "",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "project_id",
+          "slug"
+        ]
+      },
+      "output": {
+        "type": "ref",
+        "ref": "dev.mycontextprotocol.types.defs#project"
       }
     }
   ]

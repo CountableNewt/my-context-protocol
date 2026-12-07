@@ -50,6 +50,8 @@ type Config struct {
 	Attestor           func(context.Context, string) (tangled.Attestor, error)
 	GitHubConnect      func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
 	GitHubWriteback    func(context.Context, string, string, string, string) (map[string]any, error)
+	GitHubSource       func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
+	GitHubReadSource   func(context.Context, string, string, string, string) (map[string]any, error)
 	Sync               func(context.Context, string) (map[string]any, error)
 	Now                func() time.Time
 }
@@ -116,6 +118,13 @@ func (h *Hub) actor(ctx context.Context, account string) (string, error) {
 	}
 	return did, nil
 }
+
+// LockRepository serializes webhook execution with native repository replacement.
+// Sync retains its independent claim/lease guards for lifecycle operations.
+func (h *Hub) LockRepository(ctx context.Context, project string) (func(), error) {
+	return h.lock(ctx, project)
+}
+
 func (h *Hub) lock(ctx context.Context, project string) (func(), error) {
 	id, err := identity.UUID()
 	if err != nil {

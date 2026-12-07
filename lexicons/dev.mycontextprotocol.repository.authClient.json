@@ -14,10 +14,18 @@
           "lxm": [
             "dev.mycontextprotocol.repository.connectRepository",
             "dev.mycontextprotocol.repository.getConnection",
+            "dev.mycontextprotocol.repository.getTangledWebhook",
+            "dev.mycontextprotocol.repository.setupTangledWebhook",
+            "dev.mycontextprotocol.repository.rotateTangledWebhook",
+            "dev.mycontextprotocol.repository.disableTangledWebhook",
             "dev.mycontextprotocol.repository.syncRepository",
             "dev.mycontextprotocol.repository.listRepositories",
             "dev.mycontextprotocol.repository.getSyncJob",
-            "dev.mycontextprotocol.repository.listTangledRepositories"
+            "dev.mycontextprotocol.repository.listTangledRepositories",
+            "dev.mycontextprotocol.repository.proposeSourceChange",
+            "dev.mycontextprotocol.repository.getSource",
+            "dev.mycontextprotocol.repository.listSourceProposals",
+            "dev.mycontextprotocol.repository.disconnectRepository"
           ]
         }
       ]

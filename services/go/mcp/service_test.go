@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -28,7 +29,7 @@ const skillRowID = "11111111-1111-4111-8111-111111111111"
 
 func fixture(t *testing.T) (*Service, SQLStore, *sqlitetest.DB) {
 	t.Helper()
-	db := sqlitetest.New(t, migrations.BaselineSQL+MigrationSQL)
+	db := sqlitetest.New(t, migrations.BaselineSQL+MigrationSQL+LifecycleMigrationSQL+requestlog.MigrationSQL)
 	document := skillruntime.Document{SchemaVersion: 1, ID: "test-skill", Name: "Test Skill", Description: "Deployment guidance", Kind: "operating", Scope: "global", Activation: skillruntime.Activation{Mode: "always", Intents: []string{}, Events: []string{}, Tags: []string{}, Examples: []string{}}, Enforcement: "required", Requires: []skillruntime.Requirement{}, ConflictsWith: []string{}, Instructions: "# Test\nApply guidance.", Source: skillruntime.Source{Path: "test-skill/SKILL.md", Checksum: security.HashToken("body")}, Version: "v1", Validation: skillruntime.Validation{MissingFields: []string{}, Warnings: []string{}}}
 	canonical, _ := json.Marshal(document)
 	statements := []turso.Statement{
@@ -518,5 +519,23 @@ func TestLegacyCatalogLimitDoesNotReportUndeliveredSkills(t *testing.T) {
 	}
 	if delivered != 1 || surfaced != 1 {
 		t.Fatalf("reported delivery beyond returned catalog: %d %d", delivered, surfaced)
+	}
+}
+
+func TestProjectContextFailuresExplainOnlyClassifiedCauses(t *testing.T) {
+	service, _, _ := fixture(t)
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("internal PDS endpoint https://pds.internal detail"), projectUnavailable},
+		{&ProjectContextError{Message: "reconnect ATProto in the dashboard", Err: errors.New("refresh token rotated")}, "reconnect ATProto in the dashboard"},
+	} {
+		service.config.ProjectContext = func(ctx context.Context, _ Project) (context.Context, error) { return ctx, tc.err }
+		response := invoke(t, service, "initialize", "{}", "")
+		body := strings.TrimSpace(response.Body.String())
+		if response.Code != 503 || body != tc.want {
+			t.Fatalf("project context failure leaked or lost cause: %d %q", response.Code, body)
+		}
 	}
 }

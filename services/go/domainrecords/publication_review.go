@@ -26,7 +26,7 @@ func metadataOnlyReview(review Review) (Review, error) {
 		if d.Telemetry {
 			continue
 		}
-		if entry.Table == "project_runtime_settings" {
+		if entry.Table == "project_runtime_settings" && review.SpaceURI == "" {
 			values := make(map[string]turso.Value, len(entry.Values))
 			for key, value := range entry.Values {
 				values[key] = value
@@ -38,6 +38,10 @@ func metadataOnlyReview(review Review) (Review, error) {
 	}
 	review.Entries = entries
 	review.HasTelemetry = false
-	review.Warnings = append(append([]string(nil), review.Warnings...), "Publishing metadata without telemetry consent disables runtime telemetry. Existing local telemetry history remains private and is not published.")
+	if review.SpaceURI == "" {
+		review.Warnings = append(append([]string(nil), review.Warnings...), "Publishing metadata without telemetry consent disables runtime telemetry. Existing local telemetry history remains private and is not published.")
+	} else {
+		review.Warnings = append(append([]string(nil), review.Warnings...), "Telemetry history is excluded from this migration. Collection settings remain a separate choice.")
+	}
 	return finalize(review)
 }

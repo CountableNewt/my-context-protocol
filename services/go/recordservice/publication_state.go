@@ -13,7 +13,7 @@ func (s *Service) PublicationStates(ctx context.Context, account string) (map[st
 	if s == nil || s.DB == nil || account == "" {
 		return nil, errors.New("account and record database are required")
 	}
-	r, err := s.DB.Execute(ctx, turso.Statement{SQL: "SELECT project_id FROM domain_canonical_projects WHERE account_id=? AND public_consent=1", Args: []turso.Value{turso.Text(account)}, WantRows: true})
+	r, err := s.DB.Execute(ctx, turso.Statement{SQL: "SELECT project_id,owner_did,space_uri FROM domain_canonical_projects WHERE account_id=? AND private_consent=1", Args: []turso.Value{turso.Text(account)}, WantRows: true})
 	if err != nil {
 		return nil, err
 	}
@@ -22,14 +22,14 @@ func (s *Service) PublicationStates(ctx context.Context, account string) (map[st
 	}
 	states := map[string]bool{}
 	for _, row := range r.Rows {
-		if len(row) != 1 || row[0].Type != "text" {
+		if len(row) != 3 || row[0].Type != "text" {
 			return nil, errors.New("invalid canonical publication state")
 		}
 		project, ok := row[0].Value.(string)
 		if !ok || project == "" {
 			return nil, errors.New("invalid canonical publication state")
 		}
-		states[project] = true
+		states[project] = cell(row[2]) == ProjectSpace(cell(row[1]), project).URI()
 	}
 	return states, nil
 }

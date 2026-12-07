@@ -38,7 +38,14 @@ func (c Client) WriteAuthenticatedMetadataBranch(ctx context.Context, change Met
 	if len(change.ExpectedBase) != 40 || !oidPattern.MatchString(change.ExpectedBase) {
 		return MetadataBranch{}, ErrInvalidRevision
 	}
-	if _, err := skillpolicy.MergeSidecar(nil, change.Document, change.Exposure); err != nil {
+	if change.Source != nil {
+		if err := change.Source.Validate(); err != nil {
+			return MetadataBranch{}, err
+		}
+		if change.Source.ExpectedRevision != change.ExpectedBase {
+			return MetadataBranch{}, ErrInvalidRevision
+		}
+	} else if _, err := skillpolicy.MergeSidecar(nil, change.Document, change.Exposure); err != nil {
 		return MetadataBranch{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
@@ -71,6 +78,9 @@ func (c Client) WriteAuthenticatedMetadataBranch(ctx context.Context, change Met
 	root, err := c.authenticatedTree(ctx, change, "", plumbing.NewHash(commits.Commits[0].Tree), store)
 	if err != nil {
 		return MetadataBranch{}, err
+	}
+	if change.Source != nil {
+		return c.writeAuthenticatedSource(ctx, change, store, root)
 	}
 	var policy []object.TreeEntry
 	for _, entry := range root {
@@ -146,10 +156,12 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 		}
 		seen[entry.Name] = true
 	}
+	const entryMethod = "org.tangled.temp.git.getEntry"
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	entries := make([]object.TreeEntry, len(tree.Entries))
 	var group sync.WaitGroup
+	var mint sync.Mutex
 	slots := make(chan struct{}, 8)
 	var firstErr error
 	var once sync.Once
@@ -168,8 +180,17 @@ func (c Client) authenticatedTree(ctx context.Context, change MetadataChange, pa
 			if path != "" {
 				entryPath = path + "/" + name
 			}
-			const entryMethod = "org.tangled.temp.git.getEntry"
-			response, err := c.serviceRequest(ctx, change.ActorDID, entryMethod, url.Values{"repo": {change.RepositoryDID}, "ref": {change.ExpectedBase}, "path": {entryPath}})
+			// Bobbin consumes service JWTs once. Serialize issuance so distinct
+			// credentials do not race the actor's rotating OAuth session lease,
+			// then release the mint lock before the bounded parallel HTTP read.
+			mint.Lock()
+			authorization, err := c.authorizeRead(ctx, change.ActorDID, entryMethod)
+			mint.Unlock()
+			if err != nil {
+				fail(err)
+				return
+			}
+			response, err := c.authorizedServiceRequest(ctx, authorization, url.Values{"repo": {change.RepositoryDID}, "ref": {change.ExpectedBase}, "path": {entryPath}})
 			if err != nil {
 				fail(err)
 				return

@@ -87,3 +87,23 @@ fails explicitly after the original lease expires, preserving the active release
 Corrupt plans are rejected. Maintenance must retain jobs and project locks for
 active `staging`/`publishing` plans. Legacy projects retain the existing synchronous
 publication path; canonical publication introduces no perpetual hosted worker.
+
+Sync failures include a safe `diagnostic` with the execution phase and reviewed
+reason code, together with project, job and release IDs. Provider response bodies,
+credential-bearing URLs and arbitrary error strings are never returned. Failures
+before compilation/publication create a validation report when no compiler report
+exists; later failure handling preserves existing compiler errors. Native revision
+resolution failures use `ImmutableRevisionUnresolved`, distinct from source
+validation failures. A failed sync does not activate the failed release.
+
+Tangled branch updates are reconciled by bounded control maintenance, rather than
+an installed push webhook. The configured Vercel Hobby cron currently invokes
+maintenance daily at 05:00 UTC; the five-minute due interval in reconciliation does
+not itself schedule requests.
+
+Publication chunks are stored as BLOBs. libSQL's Hrana serializer uses unpadded
+standard base64 (`libsql-hrana/src/proto.rs`, `bytes_as_base64` in the upstream
+[tursodatabase/libsql source](https://github.com/tursodatabase/libsql/blob/main/libsql-hrana/src/proto.rs)).
+The Turso transport normalizes response BLOBs to padded base64 before recovery,
+without changing bytes or numeric value handling. Publication still checks chunk
+size, SHA-256, JSON structure and the SQL allowlist before executing a chunk.

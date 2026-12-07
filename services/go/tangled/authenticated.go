@@ -26,38 +26,74 @@ type ServiceTokens interface {
 // archives to its configured mirror; only this exact verified origin is accepted.
 type ReadService struct{ Origin, DID, ArchiveMirrorOrigin string }
 
-func (c Client) serviceRequest(ctx context.Context, actor, method string, params url.Values) (*http.Response, error) {
+// serviceReadAuthorization is minted internally for one actor, service and
+// method. Bobbin consumes read service JWTs once; each request needs a distinct
+// authorization even when concurrent reads target the same method.
+type serviceReadAuthorization struct {
+	actor, audience, method, origin, token string
+}
+
+func (c Client) authorizeRead(ctx context.Context, actor, method string) (serviceReadAuthorization, error) {
+	var authorization serviceReadAuthorization
 	if c.ReadService == nil || c.Tokens == nil {
-		return nil, errors.New("authenticated Tangled read service is not configured")
+		return authorization, errors.New("authenticated Tangled read service is not configured")
 	}
 	if _, err := syntax.ParseDID(actor); err != nil {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
+	}
+	if _, err := syntax.ParseNSID(method); err != nil {
+		return authorization, ErrInvalidRepository
 	}
 	audience := strings.Split(c.ReadService.DID, "#")
 	if len(audience) > 2 || len(audience) == 2 && (audience[1] == "" || strings.ContainsAny(audience[1], "/? \t\r\n")) {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
 	}
 	if _, err := syntax.ParseDID(audience[0]); err != nil {
-		return nil, ErrInvalidRepository
+		return authorization, ErrInvalidRepository
 	}
 	u, err := validateURL(c.ReadService.Origin, true)
 	if err != nil {
-		return nil, err
+		return authorization, err
 	}
-	u.Path = "/xrpc/" + method
-	u.RawQuery = params.Encode()
 	token, err := c.Tokens.Token(ctx, actor, c.ReadService.DID, method)
+	if err != nil {
+		return authorization, err
+	}
+	if token == "" || strings.ContainsAny(token, "\r\n ") {
+		return authorization, errors.New("invalid Tangled service authorization")
+	}
+	return serviceReadAuthorization{actor: actor, audience: c.ReadService.DID, method: method, origin: u.Scheme + "://" + u.Host, token: token}, nil
+}
+
+func (c Client) serviceRequest(ctx context.Context, actor, method string, params url.Values) (*http.Response, error) {
+	authorization, err := c.authorizeRead(ctx, actor, method)
 	if err != nil {
 		return nil, err
 	}
-	if token == "" || strings.ContainsAny(token, "\r\n ") {
-		return nil, errors.New("invalid Tangled service authorization")
+	return c.authorizedServiceRequest(ctx, authorization, params)
+}
+
+func (c Client) authorizedServiceRequest(ctx context.Context, authorization serviceReadAuthorization, params url.Values) (*http.Response, error) {
+	if c.ReadService == nil || c.ReadService.DID != authorization.audience {
+		return nil, errors.New("Tangled read authorization audience changed")
 	}
+	if _, err := syntax.ParseDID(authorization.actor); err != nil {
+		return nil, ErrInvalidRepository
+	}
+	if _, err := syntax.ParseNSID(authorization.method); err != nil {
+		return nil, ErrInvalidRepository
+	}
+	u, err := validateURL(c.ReadService.Origin, true)
+	if err != nil || u.Scheme+"://"+u.Host != authorization.origin {
+		return nil, errors.New("Tangled read authorization origin changed")
+	}
+	u.Path = "/xrpc/" + authorization.method
+	u.RawQuery = params.Encode()
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Authorization", "Bearer "+authorization.token)
 	r.Header.Set("User-Agent", "MyContextProtocol/tangled")
 	client := c.httpClient()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -87,6 +123,7 @@ type RepositoryView struct {
 	DefaultBranch string `json:"default_branch"`
 	URI           string `json:"uri"`
 	CID           string `json:"cid"`
+	SpindleDID    string `json:"spindle_did,omitempty"`
 }
 
 type RepositoryPage struct {
@@ -139,6 +176,7 @@ type manifestResponse struct {
 	CID   string `json:"cid"`
 	Value struct {
 		Type        string `json:"$type"`
+		Spindle     string `json:"spindle"`
 		Declaration struct {
 			Owner string `json:"owner"`
 			Name  string `json:"name"`
@@ -164,7 +202,12 @@ func manifestView(value manifestResponse, owner, name string) (RepositoryView, e
 	if _, err = syntax.ParseCID(value.CID); err != nil {
 		return RepositoryView{}, ErrInvalidRepository
 	}
-	return RepositoryView{RepositoryDID: did.String(), OwnerDID: owner, Name: value.Value.Declaration.Name, DefaultBranch: value.Git.DefaultBranch, URI: value.URI, CID: value.CID}, nil
+	if value.Value.Spindle != "" {
+		if _, err = syntax.ParseDID(value.Value.Spindle); err != nil {
+			return RepositoryView{}, ErrInvalidRepository
+		}
+	}
+	return RepositoryView{RepositoryDID: did.String(), OwnerDID: owner, Name: value.Value.Declaration.Name, DefaultBranch: value.Git.DefaultBranch, URI: value.URI, CID: value.CID, SpindleDID: value.Value.Spindle}, nil
 }
 
 // LookupRepository performs authenticated discovery. The manifest identifies

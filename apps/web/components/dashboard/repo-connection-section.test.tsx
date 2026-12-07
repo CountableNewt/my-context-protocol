@@ -4,18 +4,21 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RepoConnectionSection } from "./repo-connection-section";
-import { connectRepo, fetchRepoConnection, fetchUserGithubRepos } from "@/lib/projects-api";
+import { connectRepo, fetchRepoConnection, fetchUserGithubRepos, fetchTangledWebhookStatus } from "@/lib/projects-api";
 import { ApiError } from "@/lib/api";
 import { fetchTangledRepositories } from "@/lib/atproto-projects-api";
 import { getCurrentUser } from "@/lib/auth";
 import * as trustedRedirect from "@/lib/trusted-redirect";
 vi.mock("@/lib/atproto-projects-api", () => ({ fetchTangledRepositories: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn().mockResolvedValue({ id: "account" }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/projects-api", () => ({
   fetchRepoConnection: vi.fn(),
   fetchUserGithubRepos: vi.fn(),
   connectRepo: vi.fn(),
   triggerSync: vi.fn(),
+  fetchTangledWebhookStatus: vi.fn(),
+  ensureTangledWebhook: vi.fn(),
 }));
 // Exercise the connection flow independently of popup positioning.
 vi.mock("@/components/ui/select", () => ({
@@ -52,6 +55,7 @@ describe("RepoConnectionSection GitHub access", () => {
   let root: Root;
   let client: QueryClient;
   beforeEach(() => {
+    vi.mocked(fetchTangledWebhookStatus).mockResolvedValue({ project_id: "project-1", enabled: true, registration_state: "registered" });
     vi.mocked(fetchTangledRepositories).mockResolvedValue({ provider: "tangled", repositories: [{ repository_did: "did:plc:repo", owner_did: "did:plc:owner", name: "skills", default_branch: "main", uri: "at://repo", cid: "cid" }], private_repository_selection: "exact" });
     vi.mocked(getCurrentUser).mockResolvedValue({ id: "account", login: "owner" } as Awaited<ReturnType<typeof getCurrentUser>>);
     vi.spyOn(trustedRedirect, "assertGitHubInstallUrl");
@@ -290,14 +294,16 @@ describe("RepoConnectionSection GitHub access", () => {
     await waitFor(() => expect([...host.querySelectorAll("button")].find((b) => b.textContent === "Cancel migration")?.disabled).toBe(false));
   });
 
-  it("offers publication completion for a Tangled repository whose records were never published", async () => {
+  it("offers private Space migration for a Tangled repository without a private receipt", async () => {
     const reviewPublication = vi.fn();
     vi.mocked(fetchRepoConnection).mockResolvedValue({ project_id: "project-1", provider: "tangled", repo_owner: "did:plc:owner", repo_name: "skills", default_branch: "main", auth_type: "atproto", atproto_publication_completed: false });
     await render(reviewPublication);
     await waitFor(() => expect(host.textContent).toContain("Finish ATProto migration"));
-    expect(host.textContent).toContain("Select Publish records below");
+    expect(host.textContent).toContain("Select Move to private Space below");
     expect(reviewPublication).not.toHaveBeenCalled();
     expect(connectRepo).not.toHaveBeenCalled();
+    await waitFor(() => expect(host.textContent).toContain("Change detection: Push Webhook"));
+    expect(host.textContent).not.toContain("Scheduled reconciliation");
   });
 
 });

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 )
 
@@ -31,7 +32,7 @@ func (s *Service) dashboard(r *http.Request, account, pid, kind string) (any, in
 	}
 	ctx := r.Context()
 	where, args := scopeWhere(account, pid)
-	join := " FROM request_logs l JOIN projects p ON p.id=l.project_id WHERE " + where
+	join := " FROM " + requestlog.Relation + " l JOIN projects p ON p.id=l.project_id WHERE " + where
 	since := s.now().Unix() - 7*86400
 	counts, e := s.one(ctx, "SELECT COUNT(*) AS total_requests,SUM(CASE WHEN l.timestamp>=? THEN 1 ELSE 0 END) AS requests_last_24h,SUM(CASE WHEN l.timestamp>=? THEN 1 ELSE 0 END) AS requests_last_7d"+join, append([]any{s.now().Unix() - 86400, since}, args...)...)
 	if e != nil {
@@ -217,9 +218,9 @@ func (s *Service) timeseries(r *http.Request, account, pid string, admin bool) (
 	}
 	now := s.now().Unix()
 	where, args := scopeWhere(account, pid)
-	join := " FROM request_logs l JOIN projects p ON p.id=l.project_id WHERE " + where
+	join := " FROM " + requestlog.Relation + " l JOIN projects p ON p.id=l.project_id WHERE " + where
 	if admin {
-		join = " FROM request_logs l WHERE 1=1"
+		join = " FROM " + requestlog.Relation + " l WHERE 1=1"
 		args = nil
 	}
 	first, e := s.one(ctx, "SELECT MIN(l.timestamp) AS earliest"+join, args...)
@@ -308,6 +309,6 @@ func (s *Service) timeseries(r *http.Request, account, pid string, admin bool) (
 }
 func (s *Service) refreshRollup(ctx context.Context) error {
 	cutoff := s.now().Unix() - 500*86400
-	_, e := s.db.Batch(ctx, []turso.Statement{{SQL: "DELETE FROM admin_analytics_hourly WHERE hour_start>=?", Args: values(cutoff)}, {SQL: `INSERT INTO admin_analytics_hourly(id,hour_start,request_count,success_count,latency_sum_ms,latency_count,updated_at) SELECT upper(hex(randomblob(4))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(6))),CAST(l.timestamp/3600 AS INTEGER)*3600,COUNT(*),SUM(` + successful + `),COALESCE(SUM(l.latency_ms),0),COUNT(l.latency_ms),? FROM request_logs l WHERE l.timestamp>=? GROUP BY CAST(l.timestamp/3600 AS INTEGER)`, Args: values(s.now().Unix(), cutoff)}})
+	_, e := s.db.Batch(ctx, []turso.Statement{{SQL: "DELETE FROM admin_analytics_hourly WHERE hour_start>=?", Args: values(cutoff)}, {SQL: `INSERT INTO admin_analytics_hourly(id,hour_start,request_count,success_count,latency_sum_ms,latency_count,updated_at) SELECT upper(hex(randomblob(4))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(2))||'-'||hex(randomblob(6))),CAST(l.timestamp/3600 AS INTEGER)*3600,COUNT(*),SUM(` + successful + `),COALESCE(SUM(l.latency_ms),0),COUNT(l.latency_ms),? FROM ` + requestlog.Relation + ` l WHERE l.timestamp>=? GROUP BY CAST(l.timestamp/3600 AS INTEGER)`, Args: values(s.now().Unix(), cutoff)}})
 	return e
 }

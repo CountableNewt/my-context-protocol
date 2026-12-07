@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 	"github.com/CountableNewt/my-context-protocol/services/go/atplatform"
+	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"github.com/CountableNewt/my-context-protocol/services/go/mcp"
 	"github.com/CountableNewt/my-context-protocol/services/go/oauth"
@@ -66,7 +68,8 @@ func main() {
 	config := mcp.Config{Path: mcpPath, BaseDomain: os.Getenv("SAAS_MCP_BASE_DOMAIN"), RequireTenantHost: production || flag("REQUIRE_MCP_TENANT_HOST"), TrustForwardedHost: flag("MCP_TRUST_X_FORWARDED_HOST"), TrustVercelClientIP: os.Getenv("VERCEL") == "1", AllowedOrigins: origins, FrontendOrigin: frontend, OAuthEnabled: flag("MCP_OAUTH_ENABLED"), RateLimitPerMinute: limit}
 	if platform != nil {
 		config.ProjectContext = func(ctx context.Context, project mcp.Project) (context.Context, error) {
-			return platform.Records.Scope(ctx, project.AccountID, project.ID)
+			scoped, err := platform.Records.ScopeServing(ctx, project.AccountID, project.ID)
+			return scoped, explainProjectContext(err)
 		}
 	}
 	handler, err := mcp.New(config, store)
@@ -157,4 +160,24 @@ func main() {
 	}
 	server := &http.Server{Addr: ":" + port, Handler: public, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Fatal(server.ListenAndServe())
+}
+
+// explainProjectContext gives owner-actionable failures a client-safe message.
+// Transient PDS failures are already served read-only by ScopeServing.
+func explainProjectContext(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ataccount.ErrReconnect):
+		return &mcp.ProjectContextError{Message: "Project owner's ATProto authorization must be renewed: reconnect ATProto in the dashboard", Err: err}
+	case errors.Is(err, ataccount.ErrBusy):
+		return &mcp.ProjectContextError{Message: "Project owner's ATProto session is busy; retry shortly", Err: err}
+	case errors.Is(err, domainrecords.ErrAuditInvalid):
+		return &mcp.ProjectContextError{Message: "Project records failed audit: repair them from the dashboard", Err: err}
+	case errors.Is(err, domainrecords.ErrHydrationRequired):
+		return &mcp.ProjectContextError{Message: "Project release is still activating; retry shortly", Err: err}
+	case errors.Is(err, domainrecords.ErrConsent):
+		return &mcp.ProjectContextError{Message: "Project storage consent must be renewed in the dashboard", Err: err}
+	}
+	return err
 }

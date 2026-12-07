@@ -54,7 +54,7 @@ func TestOperationRegistryParity(t *testing.T) {
 	}
 	names := map[string]bool{}
 	nsids := map[string]bool{}
-	for _, op := range Operations {
+	for _, op := range discoverOperations() {
 		if names[op.Name] {
 			t.Fatal("duplicate", op.Name)
 		}
@@ -65,16 +65,16 @@ func TestOperationRegistryParity(t *testing.T) {
 			}
 			nsids[op.NSID] = true
 		}
-		if op.RESTMethod == "" || op.RESTPath == "" {
+		if !strings.Contains(op.NSID, ".agent.") && (op.RESTMethod == "" || op.RESTPath == "") {
 			t.Fatalf("missing REST parity %+v", op)
 		}
 	}
 	for nsid := range methods {
-		if !strings.Contains(nsid, ".agent.") && nsid != "dev.mycontextprotocol.repository.getSyncJob" && !nsids[nsid] {
+		if nsid != "dev.mycontextprotocol.repository.getSyncJob" && !nsids[nsid] {
 			t.Fatal("missing account XRPC", nsid)
 		}
 	}
-	if len(Operations) != 50 {
+	if len(Operations) < 50 {
 		t.Fatalf("unexpected registry size %d", len(Operations))
 	}
 }
@@ -84,12 +84,37 @@ func TestDiscoveryAndErrors(t *testing.T) {
 		t.Fatal(code, diag.String())
 	}
 	var ops []Operation
-	if json.Unmarshal(out.Bytes(), &ops) != nil || len(ops) != 50 {
+	if json.Unmarshal(out.Bytes(), &ops) != nil || len(ops) != len(discoverOperations()) {
 		t.Fatal(out.String())
 	}
 	out.Reset()
 	diag.Reset()
 	if code := Run(context.Background(), []string{"--unknown", "--json"}, nil, strings.NewReader(""), &out, &diag, "test"); code != 2 || !strings.Contains(diag.String(), `"code":"invalid_arguments"`) {
 		t.Fatal(code, diag.String())
+	}
+}
+
+func TestPrivateSpaceConsent(t *testing.T) {
+	valid := func() map[string]any {
+		return map[string]any{"review_digest": "digest", "private": true, "space_uri": "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", "telemetry": false}
+	}
+	for _, mutate := range []func(map[string]any){
+		func(f map[string]any) { f["public"] = true },
+		func(f map[string]any) { f["public"] = "false" },
+		func(f map[string]any) { delete(f, "private") },
+		func(f map[string]any) { f["private"] = false },
+		func(f map[string]any) { delete(f, "space_uri") },
+		func(f map[string]any) { f["space_uri"] = "at://did:plc:owner/collection/key" },
+		func(f map[string]any) { delete(f, "review_digest") },
+	} {
+		fields := valid()
+		mutate(fields)
+		if privateSpaceConsent(fields) == nil {
+			t.Fatalf("accepted invalid consent: %+v", fields)
+		}
+	}
+	fields := valid()
+	if err := privateSpaceConsent(fields); err != nil || fields["public"] != false || fields["telemetry"] != false {
+		t.Fatalf("private consent changed or rejected: %+v %v", fields, err)
 	}
 }

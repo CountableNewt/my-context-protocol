@@ -7,12 +7,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/CountableNewt/my-context-protocol/services/go/skillpolicy"
+	"github.com/CountableNewt/my-context-protocol/services/go/sourceproposal"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
@@ -36,6 +36,7 @@ type MetadataChange struct {
 	CommitTime time.Time
 	Document   map[string]any
 	Exposure   string
+	Source     *sourceproposal.Request
 }
 type MetadataBranch struct{ Base, Head, Branch, SourceRepositoryDID string }
 
@@ -73,7 +74,10 @@ func (c Client) WriteMetadataBranch(ctx context.Context, change MetadataChange) 
 	if err != nil {
 		return MetadataBranch{}, err
 	}
-	u, _ := url.Parse(repo.KnotURL)
+	u, err := validateURL(repo.KnotURL, true)
+	if err != nil {
+		return MetadataBranch{}, err
+	}
 	u.Path = "/" + repo.DID.String()
 	ep, err := transport.NewEndpoint(u.String())
 	if err != nil {
@@ -126,7 +130,10 @@ func (c Client) WriteMetadataBranch(ctx context.Context, change MetadataChange) 
 }
 
 func (c Client) pushMetadataBranch(ctx context.Context, change MetadataChange, repo Repository, store *memory.Storage, base, head plumbing.Hash, objects []plumbing.Hash) (MetadataBranch, error) {
-	u, _ := url.Parse(repo.KnotURL)
+	u, err := validateURL(repo.KnotURL, true)
+	if err != nil {
+		return MetadataBranch{}, err
+	}
 	u.Path = "/" + repo.DID.String()
 	ep, err := transport.NewEndpoint(u.String())
 	if err != nil {

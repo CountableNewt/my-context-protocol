@@ -121,3 +121,41 @@ func TestResolveRejectsMalformedIdentityFields(t *testing.T) {
 		}
 	}
 }
+
+func TestIntentEvidenceDoesNotComeFromRankingOrEventText(t *testing.T) {
+	d := doc("special-workflow", "intent", "task", "global")
+	d.Description = "Change layout and colors with concurrency concepts"
+	d.Activation.Intents = []string{"diagnose database performance"}
+	d.Activation.Tags = []string{"layout", "concurrency"}
+	d.Activation.Examples = []string{"Inspect slow database queries"}
+	for _, input := range []ResolveInput{
+		{Request: "Change layout and colors"},
+		{Request: "Explain concurrency concepts"},
+		{Request: "What is two plus two?", Event: "diagnose_database_performance"},
+	} {
+		s := snapshot(d)
+		s.Assignments = []Assignment{{SkillID: d.ID, Scope: "global", TargetType: "project", TargetID: "project", ActivationMode: "intent"}}
+		r, err := Resolve(s, input)
+		if err != nil || len(r.ActiveSkills)+len(r.SuggestedTaskSkills) != 0 {
+			t.Fatalf("ranking/event text activated intent for %+v: %+v %v", input, r, err)
+		}
+	}
+	r, err := Resolve(snapshot(d), ResolveInput{Request: "Diagnose database performance"})
+	if err != nil || len(r.SuggestedTaskSkills) != 1 {
+		t.Fatalf("authored intent lost: %+v %v", r, err)
+	}
+}
+
+func TestAvoidRulesRemainLiteralAndCurrentSkillCanOverride(t *testing.T) {
+	d := doc("database-workflow", "intent", "task", "global")
+	d.Activation.Intents = []string{"diagnose database performance"}
+	d.AvoidWhen = []string{"database read only"}
+	r, _ := Resolve(snapshot(d), ResolveInput{Request: "Diagnose database performance, read only"})
+	if len(r.SuggestedTaskSkills) != 0 || r.ResolutionTrace[0].Reason != "avoid_when_match" {
+		t.Fatalf("literal exclusion bypassed: %+v", r)
+	}
+	r, _ = Resolve(snapshot(d), ResolveInput{Request: "Diagnose database performance, read only", CurrentSkillIDs: []string{d.ID}})
+	if len(r.ActiveSkills) != 1 {
+		t.Fatalf("current skill override lost: %+v", r)
+	}
+}

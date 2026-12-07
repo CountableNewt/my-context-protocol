@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 	"github.com/CountableNewt/my-context-protocol/services/go/atproto"
 	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
@@ -32,15 +35,37 @@ type scopeProgress struct {
 	cid, digest string
 }
 type scope struct {
+	space                                *atproto.Space
 	progress                             *scopeProgress
 	service                              *Service
 	account, project, cid, owner, digest string
-	telemetry                            bool
+	telemetry, stale                     bool
 }
+
+// ErrStaleProjection rejects canonical writes while a request is served from
+// the last reconciled projection because the owner's PDS session is unreachable.
+var ErrStaleProjection = errors.New("canonical owner records are temporarily unreachable; changes are paused until the owner's PDS can be reconciled")
+
+// ownerSessionWait bounds how long a serving request waits for another request
+// to release the owner's single rotating ATProto session lease.
+var ownerSessionWait = 8 * time.Second
 
 // Scope runs after native ownership checks, resumes durable commands before new
 // handler work, and reconciles the SQL projection against its canonical owner.
 func (s *Service) Scope(ctx context.Context, account, project string) (context.Context, error) {
+	return s.scope(ctx, account, project, false)
+}
+
+// ScopeServing is Scope for request handlers. It waits briefly for a busy
+// owner session and, when the owner's PDS is transiently unreachable, serves the
+// last reconciled projection read-only: canonical writes fail with
+// ErrStaleProjection instead of bypassing the owner. Authorization, audit,
+// hydration and consent failures are never downgraded.
+func (s *Service) ScopeServing(ctx context.Context, account, project string) (context.Context, error) {
+	return s.scope(ctx, account, project, true)
+}
+
+func (s *Service) scope(ctx context.Context, account, project string, serving bool) (context.Context, error) {
 	canonical, err := s.IsCanonical(ctx, account, project)
 	if err != nil || !canonical {
 		return ctx, err
@@ -50,11 +75,13 @@ func (s *Service) Scope(ctx context.Context, account, project string) (context.C
 	} else if blocked {
 		return ctx, domainrecords.ErrAuditInvalid
 	}
-	if err = s.resumeNative(ctx, account, project); err != nil {
-		return ctx, err
-	}
-	if err = s.Reconcile(ctx, account, project); err != nil {
-		return ctx, err
+	stale := false
+	if err = s.reconcileOwner(ctx, account, project, serving); err != nil {
+		if !serving || !TransientOwnerError(err) {
+			return ctx, err
+		}
+		slog.Warn("serving canonical projection read-only; owner reconcile unavailable", "project_id", project, "error", err)
+		stale = true
 	}
 	r, err := s.DB.Execute(ctx, turso.Statement{SQL: "SELECT manifest_cid,owner_did,review_digest,telemetry_consent,hydrated FROM domain_canonical_projects WHERE project_id=? AND account_id=?", Args: []turso.Value{turso.Text(project), turso.Text(account)}, WantRows: true})
 	if err != nil {
@@ -66,7 +93,49 @@ func (s *Service) Scope(ctx context.Context, account, project string) (context.C
 	if cell(r.Rows[0][4]) != "1" {
 		return ctx, domainrecords.ErrHydrationRequired
 	}
-	return context.WithValue(ctx, scopeKey{}, scope{progress: &scopeProgress{cid: cell(r.Rows[0][0]), digest: cell(r.Rows[0][2])}, service: s, account: account, project: project, cid: cell(r.Rows[0][0]), owner: cell(r.Rows[0][1]), digest: cell(r.Rows[0][2]), telemetry: cell(r.Rows[0][3]) == "1"}), nil
+	space := ProjectSpace(cell(r.Rows[0][1]), project)
+	return context.WithValue(ctx, scopeKey{}, scope{space: &space, progress: &scopeProgress{cid: cell(r.Rows[0][0]), digest: cell(r.Rows[0][2])}, service: s, account: account, project: project, cid: cell(r.Rows[0][0]), owner: cell(r.Rows[0][1]), digest: cell(r.Rows[0][2]), telemetry: cell(r.Rows[0][3]) == "1", stale: stale}), nil
+}
+
+// reconcileOwner resumes durable commands and reconciles. Serving callers wait
+// for a busy owner session lease, matching Manager.Token, instead of failing
+// concurrent requests from one client immediately.
+func (s *Service) reconcileOwner(ctx context.Context, account, project string, wait bool) error {
+	reconcile := s.Reconcile
+	if s.reconcile != nil {
+		reconcile = s.reconcile
+	}
+	deadline := time.Now().Add(ownerSessionWait)
+	for {
+		err := reconcile(ctx, account, project)
+		if !wait || !errors.Is(err, ataccount.ErrBusy) || !time.Now().Before(deadline) {
+			return err
+		}
+		timer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return err
+		case <-timer.C:
+		}
+	}
+}
+
+// TransientOwnerError reports owner-PDS failures that a later request may not
+// see: a held session lease, timeouts, network failures and PDS 429/5xx.
+func TransientOwnerError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, ataccount.ErrBusy) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var remote *atproto.XRPCError
+	if errors.As(err, &remote) {
+		return remote.Status == 429 || remote.Status >= 500
+	}
+	var network net.Error
+	return errors.As(err, &network)
 }
 
 // SQLProjection uses SQLite's rollback evaluation, never an expression
@@ -118,11 +187,17 @@ func (d *SQLProjection) Batch(ctx context.Context, statements []turso.Statement)
 		if err != nil {
 			return nil, err
 		}
+		if info.def != nil && info.def.Table == "private_request_logs" && (sc.space == nil || !sc.telemetry) {
+			info.def = nil
+		}
 		metadata[i] = info
 		public = public || info.def != nil
 	}
 	if !public {
 		return d.Raw.Batch(ctx, statements)
+	}
+	if sc.stale {
+		return nil, ErrStaleProjection
 	}
 	if sc.progress != nil {
 		sc.progress.mu.Lock()
@@ -231,7 +306,7 @@ func (d *SQLProjection) Batch(ctx context.Context, statements []turso.Statement)
 			}
 		}
 	}
-	preview := domainrecords.Engine{DB: d.Raw}
+	preview := domainrecords.Engine{DB: d.Raw, Space: sc.space}
 	base, err := preview.PublicationReview(ctx, sc.account, sc.owner, sc.project, sc.telemetry)
 	if err != nil {
 		return nil, err
@@ -325,7 +400,7 @@ func inspectSQL(raw string) (commandInfo, error) {
 		kind = "delete"
 	}
 	info := commandInfo{kind: kind, sql: sql}
-	for _, definition := range domainrecords.Registry() {
+	for _, definition := range domainrecords.SpaceRegistry() {
 		if strings.EqualFold(definition.Table, matched[2]) {
 			copy := definition
 			info.def = &copy
@@ -601,7 +676,7 @@ func (s *Service) resumeNative(ctx context.Context, account, project string) err
 	return s.applyNative(ctx, *intent)
 }
 func (s *Service) applyNative(ctx context.Context, intent nativeIntent) error {
-	return s.WithEngine(ctx, intent.Account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	return s.WithEngine(ctx, intent.Account, intent.Project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		return executeNative(ctx, s.DB, e, owner, intent)
 	})
 }
@@ -609,9 +684,13 @@ func (s *Service) applyNative(ctx context.Context, intent nativeIntent) error {
 func executeNative(ctx context.Context, db Database, e *domainrecords.Engine, owner string, intent nativeIntent) error {
 	e.ExpectedPriorCID = intent.SourceCID
 	e.ExpectedDigest = intent.TargetDigest
-	e.BeforePublish = func(_ context.Context, review domainrecords.Review) error {
+	beforePublish := e.BeforePublish
+	e.BeforePublish = func(ctx context.Context, review domainrecords.Review) error {
 		if review.ProjectID != intent.Project || review.Digest != intent.TargetDigest {
 			return atproto.ErrConflict
+		}
+		if beforePublish != nil {
+			return beforePublish(ctx, review)
 		}
 		return nil
 	}
@@ -702,7 +781,7 @@ func publicStateGuards(intent nativeIntent, token string) ([]turso.Statement, er
 		byTable[change.Table] = append(byTable[change.Table], change)
 	}
 	out := []turso.Statement{}
-	for _, definition := range domainrecords.Registry() {
+	for _, definition := range domainrecords.SpaceRegistry() {
 		changes := byTable[definition.Table]
 		if len(changes) == 0 {
 			continue

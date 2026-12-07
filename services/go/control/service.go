@@ -16,6 +16,7 @@ import (
 
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"github.com/CountableNewt/my-context-protocol/services/go/session"
+	"github.com/CountableNewt/my-context-protocol/services/go/syncservice"
 	"github.com/CountableNewt/my-context-protocol/services/go/turso"
 	"github.com/CountableNewt/my-context-protocol/services/go/xrpc"
 )
@@ -37,6 +38,7 @@ type DomainProvider interface {
 	Verify(context.Context, string) (map[string]any, error)
 }
 type Config struct {
+	ManageTangledHook       func(context.Context, string, string, string) (any, error)
 	ResolveOwnerHandle      func(context.Context, string) (string, error)
 	ListTangledRepositories func(context.Context, string, string) (map[string]any, error)
 	Records                 CanonicalRecords
@@ -57,6 +59,8 @@ type Config struct {
 	SyncContinuation      func(context.Context, string) (bool, error)
 	ConnectRepository     func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
 	Writeback             func(context.Context, string, string, string, string) (map[string]any, error)
+	ProposeSource         func(context.Context, string, string, map[string]json.RawMessage) (map[string]any, error)
+	ReadSource            func(context.Context, string, string, string, string) (map[string]any, error)
 	SyncLimit             int
 	SyncWindowSeconds     int64
 }
@@ -143,6 +147,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}); ok && public.HTTPStatus() >= 400 && public.HTTPStatus() < 500 {
 			value = public.HTTPPayload()
 		}
+		// Sync diagnostics contain only reviewed codes and correlation IDs, including
+		// for upstream failures. Keep other server errors behind the generic message.
+		var syncFailure *syncservice.FailureError
+		if errors.As(err, &syncFailure) {
+			status = syncFailure.HTTPStatus()
+			value = syncFailure.HTTPPayload()
+		}
 	}
 	if status == 0 {
 		status = 200
@@ -194,7 +205,11 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	if len(parts) == 1 {
 		switch r.Method {
 		case "GET":
-			rows, e := s.query(r.Context(), projectSelect+" WHERE p.account_id=? ORDER BY p.created_at ASC,p.id ASC", account.ID)
+			where := " WHERE p.account_id=?"
+			if r.URL.Query().Get("include_deleted") != "true" {
+				where += " AND NOT EXISTS(SELECT 1 FROM project_deletions d WHERE d.project_id=p.id)"
+			}
+			rows, e := s.query(r.Context(), projectSelect+where+" ORDER BY p.created_at ASC,p.id ASC", account.ID)
 			if e != nil {
 				return nil, 0, e
 			}
@@ -223,10 +238,22 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	if project == nil {
 		return nil, 0, missing("Project not found")
 	}
+	privateWebhook := len(parts) >= 3 && parts[2] == "tangled-webhook"
+	if r.Method != "GET" && r.Method != "HEAD" && !(len(parts) == 3 && parts[2] == "restore") && !(len(parts) == 2 && r.Method == "DELETE") && !(privateWebhook && len(parts) == 3 && r.Method == "DELETE") {
+		deleted, err := s.one(r.Context(), "SELECT project_id FROM project_deletions WHERE project_id=?", pid)
+		if err != nil {
+			return nil, 0, err
+		}
+		if deleted != nil {
+			return nil, 0, apiError{409, "Project is deleted; restore it before changing it"}
+		}
+	}
 	if len(parts) >= 3 && parts[2] == "atproto" {
 		return s.publication(r, account.ID, pid, parts[3:])
 	}
-	if s.cfg.Records != nil && !(len(parts) == 3 && parts[2] == "sync" && r.Method == "POST") {
+	// Private webhook status/revocation must remain available during an owner PDS
+	// outage. The manager scopes canonical state itself before provisioning.
+	if s.cfg.Records != nil && !privateWebhook && !(len(parts) == 3 && parts[2] == "sync" && r.Method == "POST") {
 		ctx, e := s.cfg.Records.Scope(r.Context(), account.ID, pid)
 		if e != nil {
 			return nil, 0, recordError(e)
@@ -250,35 +277,46 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 			return s.projectResponseWithOwner(project, handles), 200, nil
 		}
 		if r.Method == "PATCH" {
-			var body struct {
-				Name string `json:"name"`
-			}
-			if e := decode(r, &body); e != nil {
-				return nil, 0, e
-			}
-			name := strings.TrimSpace(body.Name)
-			if name == "" || utf8.RuneCountInString(name) > 256 {
-				return nil, 0, bad("Name must contain 1–256 characters")
-			}
-			_, e := s.exec(r.Context(), "UPDATE projects SET name=? WHERE id=? AND account_id=?", name, pid, account.ID)
-			project["name"] = name
-			return s.projectResponseWithOwner(project, handles), 200, e
+			return s.updateProject(r, project)
+		}
+		if r.Method == "DELETE" {
+			return s.lifecycle(r, project, "delete")
 		}
 		return nil, 0, missing("Not found")
 	}
 	switch parts[2] {
+	case "slug":
+		if len(parts) == 3 && r.Method == "POST" {
+			return s.updateProject(r, project)
+		}
+	case "archive", "restore":
+		if len(parts) == 3 && r.Method == "POST" {
+			return s.lifecycle(r, project, parts[2])
+		}
+	case "feedback":
+		return s.feedback(r, project, parts[3:])
+	case "source-proposals":
+		if len(parts) == 3 && r.Method == "GET" {
+			return s.sourceProposals(r, pid)
+		}
+		if len(parts) == 3 && r.Method == "POST" && s.cfg.ProposeSource != nil {
+			var input map[string]json.RawMessage
+			if err := decode(r, &input); err != nil {
+				return nil, 0, err
+			}
+			value, err := s.cfg.ProposeSource(r.Context(), account.ID, pid, input)
+			return value, 200, err
+		}
+	case "source":
+		if len(parts) == 3 && r.Method == "GET" && s.cfg.ReadSource != nil {
+			value, err := s.cfg.ReadSource(r.Context(), account.ID, pid, r.URL.Query().Get("path"), r.URL.Query().Get("revision"))
+			return value, 200, err
+		}
 	case "set-active":
 		if len(parts) == 3 && r.Method == "POST" {
-			query := "UPDATE projects SET suspended_at=NULL WHERE account_id=?"
-			args := []any{account.ID}
-			if s.cfg.Records != nil {
-				// A legacy sibling must never mutate a canonical project outside
-				// that project's ownership/publication scope.
-				query += " AND id=?"
-				args = append(args, pid)
-			}
-			_, e := s.exec(r.Context(), query, args...)
-			return s.projectResponseWithOwner(project, handles), 200, e
+			// Account selection must never unarchive sibling projects or revive a
+			// tombstone. Restoring is an explicit project lifecycle operation.
+			return s.projectResponseWithOwner(project, handles), 200, nil
 		}
 	case "api-keys":
 		return s.keys(r, project, parts[3:])
@@ -287,6 +325,26 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 	case "request-logs":
 		if len(parts) == 3 && r.Method == "GET" {
 			return s.logs(r, pid)
+		}
+	case "tangled-webhook":
+		if s.cfg.ManageTangledHook != nil {
+			action := ""
+			if len(parts) == 3 {
+				switch r.Method {
+				case "GET":
+					action = "get"
+				case "POST":
+					action = "setup"
+				case "DELETE":
+					action = "disable"
+				}
+			} else if len(parts) == 4 && parts[3] == "rotate" && r.Method == "POST" {
+				action = "rotate"
+			}
+			if action != "" {
+				v, e := s.cfg.ManageTangledHook(r.Context(), account.ID, pid, action)
+				return v, 200, e
+			}
 		}
 	case "connect-repo":
 		if len(parts) == 3 && r.Method == "POST" && s.cfg.ConnectRepository != nil {
@@ -298,6 +356,9 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 			return v, 200, e
 		}
 	case "repo-connection":
+		if len(parts) == 3 && r.Method == "DELETE" {
+			return s.lifecycle(r, project, "disconnect")
+		}
 		if len(parts) == 3 && r.Method == "GET" {
 			v, e := s.one(r.Context(), "SELECT project_id,provider,repo_owner,repo_name,default_branch,auth_type,webhook_id,github_installation_id IS NOT NULL AS github_installation_configured FROM repo_connections WHERE project_id=? ORDER BY created_at ASC,id ASC LIMIT 1", pid)
 			if v == nil && e == nil {
@@ -402,6 +463,29 @@ func (s *Service) serve(r *http.Request) (any, int, error) {
 		}
 	case "custom-domain":
 		if s.cfg.Domains != nil {
+			if r.Method != "GET" {
+				unlock, err := s.lockLifecycle(r.Context(), pid)
+				if err != nil {
+					return nil, 0, err
+				}
+				defer unlock()
+				deleted, err := s.one(r.Context(), "SELECT project_id FROM project_deletions WHERE project_id=?", pid)
+				if err != nil {
+					return nil, 0, err
+				}
+				if deleted != nil {
+					return nil, 0, apiError{409, "Project was deleted; restore it before changing domains"}
+				}
+			}
+			if len(parts) == 3 && r.Method == "DELETE" {
+				if provider, ok := s.cfg.Domains.(interface {
+					Remove(context.Context, string) (map[string]any, error)
+				}); ok {
+					v, err := provider.Remove(r.Context(), pid)
+					return v, 200, err
+				}
+				return nil, 0, apiError{501, "Custom domain removal is not configured"}
+			}
 			if len(parts) == 3 && r.Method == "GET" {
 				v, e := s.cfg.Domains.Get(r.Context(), pid)
 				return v, 200, e

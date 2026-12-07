@@ -39,6 +39,12 @@
         "suspended_at": {
           "type": "string"
         },
+        "deleted_at": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
         "mcp_oauth_enabled": {
           "type": "boolean"
         },
@@ -182,6 +188,9 @@
     "validation": {
       "type": "object",
       "properties": {
+        "status": {
+          "type": "string"
+        },
         "is_valid": {
           "type": "boolean"
         },
@@ -582,6 +591,10 @@
         },
         "atproto_publication_completed": {
           "type": "boolean"
+        },
+        "webhook": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhook"
         }
       },
       "required": [
@@ -591,6 +604,162 @@
         "repo_name",
         "default_branch",
         "auth_type"
+      ]
+    },
+    "tangledWebhookEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "release_id": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "revision",
+        "status",
+        "updated_at"
+      ]
+    },
+    "tangledWebhook": {
+      "type": "object",
+      "properties": {
+        "hook_id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
+        "repository_did": {
+          "type": "string"
+        },
+        "repository_full_name": {
+          "type": "string"
+        },
+        "actor_did": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "latest_event": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        },
+        "registration_state": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "authorization_required",
+            "spindle_required",
+            "permission_denied",
+            "pending",
+            "failed",
+            "unregistered",
+            "disabled"
+          ]
+        },
+        "registration_error": {
+          "type": "string"
+        },
+        "remote_hook_id": {
+          "type": "string"
+        },
+        "spindle_did": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "enabled"
+      ]
+    },
+    "tangledWebhookSetup": {
+      "type": "object",
+      "properties": {
+        "hook_id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
+        "repository_did": {
+          "type": "string"
+        },
+        "repository_full_name": {
+          "type": "string"
+        },
+        "actor_did": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "latest_event": {
+          "type": "ref",
+          "ref": "dev.mycontextprotocol.types.defs#tangledWebhookEvent"
+        },
+        "registration_state": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "authorization_required",
+            "spindle_required",
+            "permission_denied",
+            "pending",
+            "failed",
+            "unregistered",
+            "disabled"
+          ]
+        },
+        "registration_error": {
+          "type": "string"
+        },
+        "remote_hook_id": {
+          "type": "string"
+        },
+        "spindle_did": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "enabled"
       ]
     },
     "repository": {
@@ -2046,6 +2215,217 @@
         "version",
         "outcome"
       ]
+    },
+    "feedback": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "skill_id": {
+          "type": "string"
+        },
+        "skill_version": {
+          "type": "string"
+        },
+        "source_path": {
+          "type": "string"
+        },
+        "source_revision": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "suggested_change": {
+          "type": "string"
+        },
+        "issue_draft_json": {
+          "type": "string"
+        },
+        "external_issue_url": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "resolution_kind": {
+          "type": "string"
+        },
+        "source_proposal_id": {
+          "type": "string"
+        },
+        "resolved_release_id": {
+          "type": "string"
+        },
+        "resolved_version": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "project_id",
+        "skill_id",
+        "skill_version",
+        "category",
+        "summary",
+        "status",
+        "revision",
+        "created_at"
+      ]
+    },
+    "sourceProposal": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "expected_revision": {
+          "type": "string"
+        },
+        "expected_checksum": {
+          "type": "string"
+        },
+        "pull_request_url": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "source_path": {
+          "type": "string"
+        },
+        "source_checksum": {
+          "type": "string"
+        },
+        "head_revision": {
+          "type": "string"
+        },
+        "commit_sha": {
+          "type": "string"
+        },
+        "ticket_uri": {
+          "type": "string"
+        },
+        "patch_uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation_id",
+        "status"
+      ]
+    },
+    "lifecycle": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "subdomain": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "custom_domain": {
+          "type": "string"
+        },
+        "custom_domain_verified_at": {
+          "type": "string"
+        },
+        "active_release_id": {
+          "type": "string"
+        },
+        "mcp_url": {
+          "type": "string"
+        },
+        "suspended_at": {
+          "type": "string"
+        },
+        "deleted_at": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "mcp_oauth_enabled": {
+          "type": "boolean"
+        },
+        "atproto_publication_completed": {
+          "type": "boolean"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "deletion_mode": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "restored": {
+          "type": "boolean"
+        },
+        "disconnected": {
+          "type": "boolean"
+        },
+        "credentials_revoked": {
+          "type": "boolean"
+        },
+        "releases_preserved": {
+          "type": "boolean"
+        },
+        "repository_scoped_policy_removed": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

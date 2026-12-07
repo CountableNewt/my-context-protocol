@@ -9,6 +9,7 @@ import (
 	"fmt"
 	skillruntime "github.com/CountableNewt/my-context-protocol/services/go/runtime"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,6 +18,29 @@ import (
 	"time"
 	"unicode/utf8"
 )
+
+// ProjectContextError carries a client-safe explanation for a ProjectContext
+// failure. Other errors are logged and reported generically.
+type ProjectContextError struct {
+	Message string
+	Err     error
+}
+
+func (e *ProjectContextError) Error() string { return e.Message + ": " + e.Err.Error() }
+func (e *ProjectContextError) Unwrap() error { return e.Err }
+
+const projectUnavailable = "Canonical project is temporarily unavailable"
+
+// projectContextFailure logs the cause, which responses never expose, and
+// returns the client-facing message.
+func projectContextFailure(project string, err error) string {
+	slog.Error("MCP project context unavailable", "project_id", project, "error", err)
+	var known *ProjectContextError
+	if errors.As(err, &known) && known.Message != "" {
+		return known.Message
+	}
+	return projectUnavailable
+}
 
 type Config struct {
 	ProjectContext      func(context.Context, Project) (context.Context, error)
@@ -228,7 +252,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.config.ProjectContext != nil {
 		ctx, e := s.config.ProjectContext(r.Context(), principal.Project)
 		if e != nil {
-			s.plain(w, 503, "Canonical project is temporarily unavailable")
+			s.plain(w, 503, projectContextFailure(principal.Project.ID, e))
 			return
 		}
 		r = r.WithContext(ctx)
@@ -275,7 +299,7 @@ func (s *Service) allowOrigin(w http.ResponseWriter, r *http.Request) bool {
 		if strings.EqualFold(origin, allowed) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, X-MCP-Catalog-Revision, MCP-Session-Id, X-Myctx-Telemetry-Publication")
+			w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, X-MCP-Catalog-Revision, MCP-Session-Id, X-Myctx-Telemetry-Publication, X-Myctx-Request-Log")
 			w.Header().Add("Vary", "Origin")
 			return true
 		}
@@ -416,8 +440,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request, principal Principa
 		kind = "prompt"
 		key = params.Name
 	}
-	if telemetryErr == nil || s.telemetryPublication(r.Context(), telemetryErr) == "" {
-		telemetryErr = s.store.Log(r.Context(), RequestLog{ProjectID: snapshot.ProjectID, ReleaseID: snapshot.ReleaseID, ClientIdentity: principal.ClientIdentity, Method: request.Method, LatencyMS: time.Since(start).Milliseconds(), Status: status, ErrorCode: code, ErrorMessage: message, CapabilityKind: kind, CapabilityKey: key})
+	if !s.logRequest(r.Context(), RequestLog{ProjectID: snapshot.ProjectID, ReleaseID: snapshot.ReleaseID, ClientIdentity: principal.ClientIdentity, Method: request.Method, LatencyMS: time.Since(start).Milliseconds(), Status: status, ErrorCode: code, ErrorMessage: message, CapabilityKind: kind, CapabilityKey: key}) {
+		w.Header().Set("X-Myctx-Request-Log", "failed")
 	}
 	if publication := s.telemetryPublication(r.Context(), telemetryErr); publication != "" {
 		w.Header().Set("X-Myctx-Telemetry-Publication", publication)
@@ -428,6 +452,18 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request, principal Principa
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(encodedResponse)
 	}
+}
+
+// Private logging must not depend on optional public telemetry or a disconnected
+// caller. Bound persistence and keep its failure separate from the tool result.
+func (s *Service) logRequest(ctx context.Context, event RequestLog) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	if err := s.store.Log(ctx, event); err != nil {
+		slog.Error("MCP private request log persistence failed", "project_id", event.ProjectID)
+		return false
+	}
+	return true
 }
 func validID(raw json.RawMessage) bool {
 	if len(raw) == 0 {

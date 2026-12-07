@@ -204,6 +204,50 @@
     {
       "service": "control",
       "method": "GET",
+      "path": "/projects/{project_id}/tangled-webhook",
+      "nsid": "dev.mycontextprotocol.repository.getTangledWebhook",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/tangled-webhook",
+      "nsid": "dev.mycontextprotocol.repository.setupTangledWebhook",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/tangled-webhook/rotate",
+      "nsid": "dev.mycontextprotocol.repository.rotateTangledWebhook",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/tangled-webhook",
+      "nsid": "dev.mycontextprotocol.repository.disableTangledWebhook",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
       "path": "/projects/{project_id}/skill-usage",
       "nsid": "dev.mycontextprotocol.telemetry.getUsage",
       "source": "services/go/control/service.go",
@@ -684,6 +728,149 @@
       "contract": "draft",
       "runtime": "implemented",
       "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/feedback",
+      "nsid": "dev.mycontextprotocol.feedback.listFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/feedback",
+      "nsid": "dev.mycontextprotocol.feedback.reportFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/feedback/{feedback_id}",
+      "nsid": "dev.mycontextprotocol.feedback.getFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "PATCH",
+      "path": "/projects/{project_id}/feedback/{feedback_id}",
+      "nsid": "dev.mycontextprotocol.feedback.updateFeedback",
+      "source": "services/go/control/feedback.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/source-proposals",
+      "nsid": "dev.mycontextprotocol.repository.proposeSourceChange",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/source",
+      "nsid": "dev.mycontextprotocol.repository.getSource",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "GET",
+      "path": "/projects/{project_id}/source-proposals",
+      "nsid": "dev.mycontextprotocol.repository.listSourceProposals",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/archive",
+      "nsid": "dev.mycontextprotocol.project.archiveProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/restore",
+      "nsid": "dev.mycontextprotocol.project.restoreProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}",
+      "nsid": "dev.mycontextprotocol.project.deleteProject",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/repo-connection",
+      "nsid": "dev.mycontextprotocol.repository.disconnectRepository",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/custom-domain",
+      "nsid": "dev.mycontextprotocol.domain.removeDomain",
+      "source": "services/go/control/service.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
+    },
+    {
+      "service": "control",
+      "method": "POST",
+      "path": "/projects/{project_id}/slug",
+      "nsid": "dev.mycontextprotocol.project.setSlug",
+      "source": "services/go/control/lifecycle.go",
+      "authorization": "account",
+      "contract": "draft",
+      "runtime": "implemented",
+      "publication": "pending"
     }
   ],
   "exceptions": [
@@ -1018,6 +1205,42 @@
       "path": "/operator",
       "reason": "Temporary, unaliased release-only deployment for signed internal schema and recovery maintenance. It is never routed through the product application and exposes no product operation uniquely.",
       "source": "services/go/operatorservice/service.go"
+    },
+    {
+      "service": "web",
+      "methods": [
+        "POST"
+      ],
+      "path": "/webhooks/tangled/{hook_id}",
+      "reason": "Signed external provider delivery; preserves raw body and acknowledges only after durable queue publication. Retain native transport.",
+      "source": "apps/web/app/webhooks/tangled/[hookId]/route.ts"
+    },
+    {
+      "service": "web",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/queues/tangled-sync",
+      "reason": "Vercel queue-only consumer transport, not an account or tenant API operation.",
+      "source": "apps/web/app/api/queues/tangled-sync/route.ts"
+    },
+    {
+      "service": "sync",
+      "methods": [
+        "POST"
+      ],
+      "path": "/internal/tangled-hooks/accept/{hook_id}",
+      "reason": "Internal bearer-authenticated provider receipt ingestion; external callers use the signed queue bridge.",
+      "source": "services/go/tangledhooks/service.go"
+    },
+    {
+      "service": "sync",
+      "methods": [
+        "POST"
+      ],
+      "path": "/internal/tangled-hooks/process/{event_id}",
+      "reason": "Internal bearer-authenticated bounded durable queue continuation.",
+      "source": "services/go/tangledhooks/service.go"
     }
   ],
   "frontend": {
@@ -1033,7 +1256,8 @@
       "apps/web/app/api/admin/timeseries/route.ts",
       "apps/web/app/api/auth/confirm/route.ts",
       "apps/web/app/api/auth/mcp-oauth-resume/route.ts",
-      "apps/web/app/api/auth/me/route.ts"
+      "apps/web/app/api/auth/me/route.ts",
+      "apps/web/app/api/queues/tangled-sync/route.ts"
     ]
   }
 }

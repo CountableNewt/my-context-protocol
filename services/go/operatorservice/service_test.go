@@ -22,7 +22,7 @@ func TestHTTPCommandAuthAndCiphertextOnlySnapshot(t *testing.T) {
 	}
 	public, _ := operatorbackup.Public(pub)
 	private, _ := operatorbackup.Private(priv)
-	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL+"CREATE TABLE go_schema_migrations(version TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at REAL NOT NULL);")
+	db := sqlitetest.New(t, migrations.BaselineSQL+mcp.MigrationSQL+mcp.LifecycleMigrationSQL+"CREATE TABLE go_schema_migrations(version TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at REAL NOT NULL);")
 	if _, err = db.Execute(context.Background(), turso.Statement{SQL: "INSERT INTO accounts(id,github_id,login,github_token_encrypted) VALUES('private',1,'owner','do-not-disclose-secret')"}); err != nil {
 		t.Fatal(err)
 	}

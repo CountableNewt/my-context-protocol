@@ -67,13 +67,15 @@ class CLITests(unittest.TestCase):
         self.assertNotIn("billing portal", result.stdout)
         for args in [("help",), ("projects", "--help"), ("--version",)]:
             self.assertEqual(self.run_cli(*args).returncode, 0)
-        self.assertIn("projects get", self.run_cli("help", "projects").stdout)
+        self.assertIn("Usage: myctx projects <command>", self.run_cli("help", "projects").stdout)
+        self.assertIn("  get ", self.run_cli("help", "projects").stdout)
         self.assertNotIn("billing checkout", self.run_cli("help", "projects").stdout)
 
     def test_named_operations_match_xrpc_contracts(self):
         root = Path(__file__).resolve().parents[3]
         inventory = json.loads((root / "lexicons/operations.json").read_text())
-        operations = json.loads(self.run_cli("commands").stdout)
+        operations = [op for op in json.loads(self.run_cli("commands").stdout)
+                      if not op["name"].startswith("tenant ")]
         expected = {entry["nsid"] for entry in inventory["operations"]
                     if entry["authorization"] in ("account", "admin")}
         self.assertEqual({entry["nsid"] for entry in operations if entry.get("nsid")}, expected)
@@ -82,6 +84,7 @@ class CLITests(unittest.TestCase):
                        "release_id": ("--release-id", "release"),
                        "skill_id": ("--compiled-skill-id", "skill"),
                        "key_id": ("--key-id", "key"),
+                       "feedback_id": ("--feedback-id", "feedback"),
                        "job_id": ("--job-id", "job")}
         with server(lambda *args: (received.append(args) or (200, {}, b"{}"))) as origin:
             for operation in operations:
@@ -99,11 +102,12 @@ class CLITests(unittest.TestCase):
                     args = operation["name"].split()
                     required_ids = {}
                     for field, (flag, value) in identifiers.items():
-                        if field in params.get("required", []):
+                        if field in operation.get("parameters", []):
                             args += [flag, value]
                             required_ids[field] = value
                     if method == "POST":
-                        args += ["--data", "{}"]
+                        payload = {"private": True, "public": False, "space_uri": "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", "review_digest": "reviewed"} if operation["name"] == "publication publish" else {}
+                        args += ["--data", json.dumps(payload)]
                     result = self.run_cli(*args, "--url", origin, env=dict(self.env, MYCTX_TOKEN="method-token"))
                     self.assertEqual(result.returncode, 0, result.stderr)
                     actual_method, path, headers, body = received[-1]
@@ -382,6 +386,23 @@ class CLITests(unittest.TestCase):
             self.assertEqual(process.returncode, 130, stderr)
             self.assertFalse(self.config.exists())
 
+    def test_tangled_webhook_management_aliases_preserve_owner_transport(self):
+        received = []
+        def response(*request):
+            received.append(request)
+            return 200, {"Content-Type": "application/json"}, b'{"project_id":"project","enabled":true,"hook_id":"hook"}'
+        with server(response) as origin:
+            env = dict(self.env, MYCTX_URL=origin + "/api", MYCTX_SESSION="secret")
+            for command, method, suffix in [("get", "GET", ""), ("setup", "POST", ""),
+                                             ("rotate", "POST", "/rotate"), ("disable", "DELETE", "")]:
+                result = self.run_cli("repos", "webhook", command, "--project", "project", env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(received[-1][:2], (method, "/api/projects/project/tangled-webhook" + suffix))
+                self.assertEqual(json.loads(result.stdout)["hook_id"], "hook")
+            help_result = self.run_cli("repos", "webhook", "--help", env=env)
+            self.assertEqual(help_result.returncode, 0, help_result.stderr)
+            self.assertIn("rotate", help_result.stdout)
+
     def test_tangled_and_review_bound_publication_aliases(self):
         received = []
         def response(*request):
@@ -397,7 +418,7 @@ class CLITests(unittest.TestCase):
             self.assertTrue(json.loads(received[-1][3])["is_private"])
             for command, method, path, data in [
                 ("review", "GET", "/api/projects/project/atproto/publication", None),
-                ("publish", "POST", "/api/projects/project/atproto/publication", '{"review_digest":"reviewed","public":true,"telemetry":false}'),
+                ("publish", "POST", "/api/projects/project/atproto/publication", '{"review_digest":"reviewed","public":false,"private":true,"space_uri":"at:space/did:plc:owner/dev.mycontextprotocol.space.project/project","telemetry":false}'),
                 ("verify", "POST", "/api/projects/project/atproto/verify", None),
                 ("reconcile", "POST", "/api/projects/project/atproto/reconcile", None),
                 ("conflict", "GET", "/api/projects/project/atproto/conflict", None),

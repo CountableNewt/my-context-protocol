@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -42,12 +44,25 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			base, _ = store.SetEncodedObject(encoded)
 			change := metadataChange(base)
 			pushes := 0
+			var entryMints atomic.Int32
+			var minting atomic.Bool
+			var consumed sync.Map
 			c := clientFor(t, func(r *http.Request) (*http.Response, error) {
 				if strings.Contains(r.URL.Path, "git-upload-pack") {
 					t.Fatal("private source read through anonymous Git")
 				}
 				if r.URL.Host == "bobbin.example" {
-					if r.Header.Get("Authorization") != "Bearer bobbin-jwt" {
+					expectedAuthorization := "Bearer bobbin-jwt"
+					if strings.HasSuffix(r.URL.Path, "/org.tangled.temp.git.getEntry") {
+						expectedAuthorization = r.Header.Get("Authorization")
+						if !strings.HasPrefix(expectedAuthorization, "Bearer entry-jwt-") {
+							t.Fatal("entry request lacked a distinct method-bound JWT")
+						}
+						if _, replay := consumed.LoadOrStore(expectedAuthorization, true); replay {
+							return response(http.StatusUnauthorized, []byte(`{"error":"TokenReplay"}`)), nil
+						}
+					}
+					if r.Header.Get("Authorization") != expectedAuthorization {
 						t.Fatal("private source request lacked actor authorization")
 					}
 					var value any
@@ -176,10 +191,17 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 			})
 			c.ReadService = &ReadService{Origin: "https://bobbin.example", DID: bobbinDID}
 			c.Tokens = tokenFunc(func(_ context.Context, actor, audience, method string) (string, error) {
+				if !minting.CompareAndSwap(false, true) {
+					return "", fmt.Errorf("concurrent OAuth token mint")
+				}
+				defer minting.Store(false)
 				if actor != actorDID {
 					t.Fatal("wrong source actor")
 				}
 				if audience == bobbinDID {
+					if method == "org.tangled.temp.git.getEntry" {
+						return fmt.Sprintf("entry-jwt-%d", entryMints.Add(1)), nil
+					}
 					return "bobbin-jwt", nil
 				}
 				if audience != "did:web:knot.example" || method != "org.tangled.git.receivePack" {
@@ -194,6 +216,16 @@ func TestAuthenticatedTreeMetadataWritePreservesUntouchedObjectsWithoutAnonymous
 				}
 			} else if err != nil || pushes != 1 || result.Base != base.String() {
 				t.Fatalf("authenticated private write %+v %v", result, err)
+			}
+			wantMints := int32(len(entries) + len(policyEntries))
+			if corrupt {
+				// Integrity failure cancels the root batch before it can read the
+				// policy directory; already-started requests may still mint once.
+				if entryMints.Load() < 1 || entryMints.Load() > int32(len(entries)) {
+					t.Fatalf("unexpected canceled entry mint count %d", entryMints.Load())
+				}
+			} else if entryMints.Load() != wantMints {
+				t.Fatalf("getEntry request mints = %d, want %d", entryMints.Load(), wantMints)
 			}
 		})
 	}

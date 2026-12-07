@@ -71,7 +71,8 @@ func mcpXRPCFailure(w http.ResponseWriter, status int, code, message string) {
 
 func (s *Service) invokeXRPC(ctx context.Context, verified xrpc.Principal, op xrpc.Operation, input xrpc.Input) (out xrpc.Result, outErr error) {
 	telemetryStatus := ""
-	defer func() { out.TelemetryPublication = telemetryStatus }()
+	logFailed := false
+	defer func() { out.TelemetryPublication = telemetryStatus; out.RequestLogFailed = logFailed }()
 	if op.Service != "mcp" {
 		return xrpc.Result{}, &xrpc.Error{Status: 404, Code: "NotFound", Message: "Unknown agent operation"}
 	}
@@ -88,7 +89,7 @@ func (s *Service) invokeXRPC(ctx context.Context, verified xrpc.Principal, op xr
 		var err error
 		ctx, err = s.config.ProjectContext(ctx, tenant.project)
 		if err != nil {
-			return xrpc.Result{}, err
+			return xrpc.Result{}, &xrpc.Error{Status: 503, Code: "ServiceUnavailable", Message: projectContextFailure(tenant.project.ID, err)}
 		}
 	}
 	snapshot, err := s.store.Snapshot(ctx, tenant.project.ID)
@@ -137,9 +138,7 @@ func (s *Service) invokeXRPC(ctx context.Context, verified xrpc.Principal, op xr
 		telemetryErr = s.store.Record(ctx, snapshot.ProjectID, principal.ClientIdentity, observations)
 		observationErr = telemetryErr
 	}
-	if telemetryErr == nil {
-		telemetryErr = s.store.Log(ctx, RequestLog{ProjectID: snapshot.ProjectID, ReleaseID: snapshot.ReleaseID, ClientIdentity: principal.ClientIdentity, Method: method, LatencyMS: time.Since(start).Milliseconds(), Status: status, ErrorCode: code, ErrorMessage: message})
-	}
+	logFailed = !s.logRequest(ctx, RequestLog{ProjectID: snapshot.ProjectID, ReleaseID: snapshot.ReleaseID, ClientIdentity: principal.ClientIdentity, Method: method, LatencyMS: time.Since(start).Milliseconds(), Status: status, ErrorCode: code, ErrorMessage: message})
 	telemetryStatus = s.telemetryPublication(ctx, telemetryErr)
 	if observationErr != nil && telemetryStatus == "" {
 		return xrpc.Result{}, observationErr

@@ -42,6 +42,12 @@
             "public": {
               "type": "boolean"
             },
+            "private": {
+              "type": "boolean"
+            },
+            "space_uri": {
+              "type": "string"
+            },
             "telemetry": {
               "type": "boolean"
             }

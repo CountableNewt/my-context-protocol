@@ -2,6 +2,9 @@ package syncservice
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -319,5 +322,87 @@ func TestFailedCanonicalPlanAllowsFreshDeliveryReservation(t *testing.T) {
 	next, claimed, e := s.Claim(ctx, c, "delivery", time.Now().UTC())
 	if e != nil || !claimed || next.ID == old.ID || next.ReleaseID == old.ReleaseID {
 		t.Fatal(next, claimed, e)
+	}
+}
+
+func TestPublicationAbortPreservesPreciseSafeDiagnostic(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, payload string
+		repairHash            bool
+	}{
+		{"checksum", "PublicationChunkChecksumMismatch", `[]`, false},
+		{"json", "PublicationChunkJSONInvalid", `not-json`, true},
+		{"statement", "PublicationStatementInvalid", `[{"sql":"DELETE FROM accounts"}]`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, db, _, _ := planFixture(t, 20)
+			ctx := context.Background()
+			_, err := db.Execute(ctx, stmt("UPDATE sync_publication_chunks SET payload=? WHERE chunk_index=(SELECT next_chunk FROM sync_publication_plans)", turso.Blob([]byte(tc.payload))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.repairHash {
+				r, err := db.Execute(ctx, stmt("SELECT checksums_json,next_chunk FROM sync_publication_plans"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var hashes []string
+				if err = json.Unmarshal([]byte(value(r.Rows[0], 0)), &hashes); err != nil {
+					t.Fatal(err)
+				}
+				var next int
+				fmt.Sscan(value(r.Rows[0], 1), &next)
+				sum := sha256.Sum256([]byte(tc.payload))
+				hashes[next] = hex.EncodeToString(sum[:])
+				encoded, _ := json.Marshal(hashes)
+				if _, err = db.Execute(ctx, stmt("UPDATE sync_publication_plans SET checksums_json=?", turso.Text(string(encoded)))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, _, err = store.ResumePublication(ctx, "project", time.Now().UTC())
+			var publication *PublicationError
+			if !errors.Is(err, ErrInvalid) || !errors.As(err, &publication) || publication.ReasonCode != tc.reason {
+				t.Fatalf("err=%v publication=%+v", err, publication)
+			}
+			service := &Service{}
+			d := service.failureDiagnostic("publication", err)
+			if d.ReasonCode != tc.reason {
+				t.Fatalf("lost diagnostic %+v", d)
+			}
+			if scalar(t, db, "SELECT COUNT(*) FROM accounts") != "1" || scalar(t, db, "SELECT COALESCE(active_release_id,'') FROM projects") != "" {
+				t.Fatal("corrupt plan executed")
+			}
+		})
+	}
+}
+
+type malformedPublicationBlobDB struct {
+	*canonicalTestDB
+	kind string
+}
+
+func (db *malformedPublicationBlobDB) Execute(ctx context.Context, statement turso.Statement) (*turso.Result, error) {
+	result, err := db.canonicalTestDB.Execute(ctx, statement)
+	if err == nil && strings.HasPrefix(statement.SQL, "SELECT payload FROM sync_publication_chunks") {
+		if db.kind == "type" {
+			result.Rows[0][0] = turso.Text("secret-provider-payload")
+		} else {
+			bad := "secret-provider-payload!"
+			result.Rows[0][0] = turso.Value{Type: "blob", Base64: &bad}
+		}
+	}
+	return result, err
+}
+func TestPublicationMalformedBlobHasSafeDistinctReason(t *testing.T) {
+	for _, tc := range []struct{ kind, reason string }{{"type", "PublicationChunkTypeInvalid"}, {"base64", "PublicationChunkBase64Invalid"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			store, db, _, _ := planFixture(t, 20)
+			store.DB = &malformedPublicationBlobDB{canonicalTestDB: db, kind: tc.kind}
+			_, _, err := store.ResumePublication(context.Background(), "project", time.Now().UTC())
+			var publication *PublicationError
+			if !errors.As(err, &publication) || publication.ReasonCode != tc.reason || strings.Contains(err.Error(), "secret") {
+				t.Fatalf("err=%v diagnostic=%+v", err, publication)
+			}
+		})
 	}
 }

@@ -1,5 +1,6 @@
 /bin/
 /.build/
+/.releases/
 /.swiftpm/
 /__pycache__/
 /Tests/__pycache__/

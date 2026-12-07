@@ -26,7 +26,7 @@ func (f *recordController) Scope(ctx context.Context, a, p string) (context.Cont
 	f.project = p
 	return ctx, nil
 }
-func (f *recordController) WithEngine(ctx context.Context, account string, apply func(context.Context, string, *domainrecords.Engine) error) error {
+func (f *recordController) WithEngine(ctx context.Context, account, project string, apply func(context.Context, string, *domainrecords.Engine) error) error {
 	f.engines++
 	if f.engineCall != nil {
 		return f.engineCall(ctx, account, apply)
@@ -170,7 +170,7 @@ func (f *repairController) Scope(ctx context.Context, a, p string) (context.Cont
 	f.scopes++
 	return ctx, domainrecords.ErrAuditInvalid
 }
-func (f *repairController) WithEngine(context.Context, string, func(context.Context, string, *domainrecords.Engine) error) error {
+func (f *repairController) WithEngine(context.Context, string, string, func(context.Context, string, *domainrecords.Engine) error) error {
 	f.engines++
 	return f.auditError
 }

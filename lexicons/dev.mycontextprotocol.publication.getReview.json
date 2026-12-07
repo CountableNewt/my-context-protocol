@@ -65,6 +65,9 @@
             "digest": {
               "type": "string"
             },
+            "space_uri": {
+              "type": "string"
+            },
             "entry_count": {
               "type": "integer"
             },

@@ -34,6 +34,7 @@ type Input struct {
 }
 
 type Result struct {
+	RequestLogFailed     bool
 	TelemetryPublication string
 	Value                any
 	Status               int
@@ -73,6 +74,8 @@ type Error struct {
 	Code              string
 	Message           string
 	RetryAfterSeconds int
+	// Details is reviewed application context; callers must never supply raw provider errors.
+	Details any
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -102,7 +105,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// XRPC accepts explicit API credentials and never ambient browser cookies.
 	// Public CORS permits third-party clients without credentialed cookie access.
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Expose-Headers", "Retry-After, WWW-Authenticate, X-Myctx-Telemetry-Publication")
+	w.Header().Set("Access-Control-Expose-Headers", "Retry-After, WWW-Authenticate, X-Myctx-Telemetry-Publication, X-Myctx-Request-Log")
 	op, ok := lookup(r.URL.Path)
 	if !ok || r.URL.EscapedPath() != r.URL.Path {
 		failure(w, 404, "NotFound", "Unknown XRPC method")
@@ -154,13 +157,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if result.TelemetryPublication == "pending" || result.TelemetryPublication == "failed" {
 		w.Header().Set("X-Myctx-Telemetry-Publication", result.TelemetryPublication)
 	}
+	if result.RequestLogFailed {
+		w.Header().Set("X-Myctx-Request-Log", "failed")
+	}
 	if err != nil {
 		var public *Error
 		if errors.As(err, &public) && allowedError(public) {
 			if public.Status == 429 && public.RetryAfterSeconds > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(public.RetryAfterSeconds))
 			}
-			failure(w, public.Status, public.Code, public.Message)
+			if public.Details != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(public.Status)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": public.Code, "message": public.Message, "details": public.Details})
+			} else {
+				failure(w, public.Status, public.Code, public.Message)
+			}
 		} else {
 			failure(w, 503, "ServiceUnavailable", "Service temporarily unavailable")
 		}

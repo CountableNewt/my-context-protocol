@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { repositoryProviderLabel, repositoryOwnerLabel } from "./project-connection-summary";
 import { RepositoryMigrationPreparation } from "./repository-migration-preparation";
 import { TangledRepositoryForm } from "./tangled-repository-form";
+import { TangledAutomaticSync } from "./tangled-automatic-sync";
 import { RefreshCwIcon } from "lucide-react";
 
 const schema = z.object({
@@ -282,13 +283,13 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
   }
 
   if (connection && !showForm) {
-    const automaticSync = connection.provider === "tangled" || Boolean(connection.webhook_id || connection.github_installation_configured);
+    const automaticSync = Boolean(connection.webhook_id || connection.github_installation_configured);
     return (
       <Card>
         <CardHeader>
           <CardTitle>Repository Connection</CardTitle>
           <CardDescription>
-            {connection.provider === "tangled" ? "Scheduled reconciliation checks this Tangled repository for changes. You can also sync manually." : automaticSync
+            {connection.provider === "tangled" ? "View automatic sync status below, or sync this repository manually." : automaticSync
               ? "Pushes to the default branch trigger a sync automatically."
               : "Automatic sync is not configured for this connection. Use Sync Now after you push."}
           </CardDescription>
@@ -309,18 +310,19 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
               <dt className="text-muted-foreground">Branch</dt>
               <dd className="font-medium">{connection.default_branch}</dd>
             </div>
-            <div>
+            {connection.provider !== "tangled" ? <div>
               <dt className="text-muted-foreground">Change detection</dt>
               <dd className="font-medium">
-                {connection.provider === "tangled" ? "Scheduled reconciliation" : connection.github_installation_configured
+                {connection.github_installation_configured
                   ? "Configured through GitHub App"
                   : connection.webhook_id ? "Configured" : "Not configured (manual sync)"}
               </dd>
-            </div>
+            </div> : null}
           </dl>
+          {connection.provider === "tangled" ? <TangledAutomaticSync projectId={projectId} repoOwner={connection.repo_owner} repoName={connection.repo_name} /> : null}
           {connection.provider === "tangled" && connection.atproto_publication_completed === false && <div className="space-y-3 rounded-md border p-4">
             <h3 className="font-medium">Finish ATProto migration</h3>
-            <p className="text-muted-foreground text-sm">Your repository is connected. Select Publish records below to publish your project’s MCP metadata to your ATProto account and verify it automatically.</p>
+            <p className="text-muted-foreground text-sm">Your repository is connected. Select Move to private Space below to store your project’s MCP metadata privately in your ATProto account and verify it automatically.</p>
           </div>}
           {syncPending && <div className="space-y-2"><p role="status" className="text-sm">Publishing the next batch automatically. The previous release remains active until completion.</p><Button variant="outline" onClick={() => setSyncPending(false)}>Pause automatic continuation</Button></div>}
           {syncError && (

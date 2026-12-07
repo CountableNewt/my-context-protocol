@@ -1,16 +1,18 @@
 package control
 
 import (
-	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/CountableNewt/my-context-protocol/services/go/identity"
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 )
 
 func (s *Service) admin(r *http.Request, actor *identity.Account, path []string) (any, int, error) {
 	ctx := r.Context()
 	if len(path) == 1 && path[0] == "metrics" && r.Method == "GET" {
-		v, e := s.one(ctx, "SELECT (SELECT COUNT(*) FROM accounts) AS total_users,(SELECT COUNT(*) FROM projects) AS total_projects,(SELECT COUNT(*) FROM request_logs) AS total_mcp_calls")
+		v, e := s.one(ctx, "SELECT (SELECT COUNT(*) FROM accounts) AS total_users,(SELECT COUNT(*) FROM projects) AS total_projects,(SELECT COUNT(*) FROM "+requestlog.Relation+") AS total_mcp_calls")
 		return v, 200, e
 	}
 	if len(path) == 1 && path[0] == "privileged-accounts" && r.Method == "GET" {

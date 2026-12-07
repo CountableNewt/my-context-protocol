@@ -113,9 +113,21 @@ lossy or altered source metadata fails before any external write. Only the four
 new Git objects are sent over authenticated receive-pack; there is no anonymous
 Git read or PDS-token forwarding for private writeback.
 
-The OAuth service-token manager must support serialized concurrent token minting
-for one actor. Required Bobbin method grants include `org.tangled.temp.git`
+Each `getEntry` request receives a distinct short-lived method-bound service JWT
+because Bobbin's read authentication rejects token replay. Issuance is serialized
+within each directory read to avoid contention for the rotating OAuth session
+lease; HTTP reads remain bounded to eight concurrent requests. Authorization stays
+bound to the exact actor, origin, audience and method; redirects never receive it.
+Required Bobbin method grants include `org.tangled.temp.git`
 `getBranch`, `listCommits`, `getTree`, `getEntry`, `getBlob`, and `getArchive`.
+
+Repository DID `tangled_knot` services can declare a bare knot origin or a
+normalized `/repo/<record-key>` locator. The locator identifies the verified knot;
+it is not the Git clone path. Native procedures use that origin's `/xrpc` routes,
+and Smart HTTP uses `/<repository DID>` on the same origin. General operator
+service-origin validation still rejects paths, queries, fragments and credentials.
+Do not append Git endpoints to the DID locator or derive authorization from a
+display handle or repository name.
 
 `CreateProposal` creates an open `org.tangled.track.ticket` on the repository's
 knot and calls `org.tangled.review.submitPatch` with existing base/head object

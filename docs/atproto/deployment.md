@@ -14,7 +14,7 @@ stored sessions and provider credentials.
 | `ATPROTO_OAUTH_PRIVATE_KEY` | Private P-256 multibase assertion key, in the secret store only. |
 | `ATPROTO_OAUTH_KEY_ID` | Stable key identifier matching public client metadata. |
 | `ATPROTO_SERVICE_DID` | Deployment `did:web:<host>#mycontextprotocol` service reference. |
-| `ATPROTO_RECORD_COLLECTIONS` | Comma-separated explicit writable collections. |
+| `ATPROTO_RECORD_COLLECTIONS` | Explicit public collections for Tangled attestations/schema publishing only; legacy product collections are mapped to private Spaces. |
 | `ATPROTO_SERVICE_PERMISSIONS` | JSON array of `{ "audience": "...", "method": "..." }` grants. |
 | `TANGLED_ENABLED` | Explicitly enable authenticated Tangled capabilities. |
 | `TANGLED_API_URL` | Verified Bobbin origin; current pinned service uses `https://api.tangled.org`. |
@@ -27,10 +27,20 @@ assertion keys, never private keys. The PDS must reach both metadata and callbac
 origins; deployment protection must not be bypassed by disabling security globally.
 Use a properly configured public acceptance origin before asking the user to grant.
 
-For normal product use, record collections are the 19 `dev.mycontextprotocol.data.*`
-record types plus `org.tangled.graph.attestation`. Add
-`com.atproto.lexicon.schema` only to the authority publisher's reviewed grant.
-Record types can be enumerated from checked-in schemas; do not request `repo:*`.
+Product metadata uses `dev.mycontextprotocol.space.project` Spaces with exact
+`authority=self`, `read_self`, `create`, `delete` and `manage=create` permissions.
+The grant cannot obtain other authors’ data, update records in place, broaden
+Space policies, or delete Spaces. A fresh OAuth authorization is required for
+existing accounts; old public grants do not authorize private migration. Both
+login metadata and resumed service sessions use the same scope configuration.
+
+`ATPROTO_RECORD_COLLECTIONS` is now only for separately reviewed public writes,
+such as `org.tangled.graph.attestation`. Historical
+`dev.mycontextprotocol.*` entries are mapped into the private project Space
+grant and never generate public `repo:` permissions. Add
+`com.atproto.lexicon.schema` only to the authority publisher’s reviewed grant.
+Do not request `repo:*` or wildcard Space authorities. Space type declarations
+must be resolvable by the PDS before users can authorize these grants.
 
 Platform service permissions use exact methods from `lexicons/operations.json`
 and this deployment's DID service audience. Include administrative methods only

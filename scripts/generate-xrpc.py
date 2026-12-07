@@ -29,12 +29,12 @@ def fields(names, kind=string): return {key: kind() for key in names.split()}
 DECIMAL = string(description='Finite base-10 decimal string; REST retains numeric values.')
 
 D = {}
-D['project'] = obj({**fields('id account_id name slug subdomain created_at custom_domain custom_domain_verified_at active_release_id mcp_url suspended_at'), 'mcp_oauth_enabled': boolean(), 'atproto_publication_completed': boolean()}, 'id account_id name slug subdomain created_at'.split())
+D['project'] = obj({**fields('id account_id name slug subdomain created_at custom_domain custom_domain_verified_at active_release_id mcp_url suspended_at deleted_at'), 'deleted':boolean(), 'mcp_oauth_enabled': boolean(), 'atproto_publication_completed': boolean()}, 'id account_id name slug subdomain created_at'.split())
 D['apiKey'] = obj({**fields('id project_id name key_prefix status created_at last_used_at')}, ['id','project_id','key_prefix','status','created_at'])
 D['createdKey'] = obj(fields('id key prefix name'), ['id','key','prefix'])
 D['release'] = obj({**fields('id project_id commit_sha status error_summary created_at'), **fields('is_active',boolean), **fields('mcp_metadata_blocking_skills mcp_metadata_warning_skills skill_body_changes_count',integer)}, ['id','project_id','commit_sha','status','created_at'])
 D['validationIssue'] = obj({**fields('path message code summary fix_hint'), 'line': integer()}, ['path','message'])
-D['validation'] = obj({'is_valid':boolean(),'errors':array(ref('validationIssue')),'warnings':array(ref('validationIssue'))}, ['is_valid','errors','warnings'])
+D['validation'] = obj({'status':string(),'is_valid':boolean(),'errors':array(ref('validationIssue')),'warnings':array(ref('validationIssue'))}, ['is_valid','errors','warnings'])
 D['routing'] = obj({'use_when':strings(),'avoid_when':strings(),'failure_modes':strings(),'invoke_first':boolean()})
 D['activation'] = obj({'mode':string(),'intents':strings(),'events':strings(),'tags':strings(),'examples':strings()}, ['mode'])
 D['requirement'] = obj({'capability':string(),'required':boolean(),'on_missing':string()}, ['capability','required','on_missing'])
@@ -43,7 +43,10 @@ D['clarification'] = obj(fields('field question reason'))
 D['compiledSkill'] = obj({**fields('id release_id skill_package_id path name summary skill_body exposure_type risk_level status skill_id kind scope activation_mode enforcement version source_checksum canonical_json body_diff_unified body_diff_prior_release_id schema_json'), **fields('canonical_schema_version priority',integer), **fields('yaml_frontmatter_present repo_specific clarification_required invoke_first',boolean),'clarification_questions':array(ref('clarification')),'use_when':strings(),'avoid_when':strings(),'failure_modes':strings()}, ['id','release_id','path','name','status'])
 D['proposal'] = obj({**fields('status pr_url pull_request_url branch repo_owner repo_name commit_sha message source_path'), **fields('changed',boolean)})
 D['requestLog'] = obj({**fields('id project_id release_id timestamp client_id method error_code error_message'), **fields('latency_ms status',integer)}, ['id','project_id','timestamp','method','status'])
-D['repositoryConnection'] = obj({**fields('project_id provider repo_owner repo_name default_branch auth_type webhook_id repository_did owner_did owner_handle knot_url'), 'github_installation_configured':boolean(), 'is_private':boolean(), 'atproto_publication_completed':boolean()}, ['project_id','provider','repo_owner','repo_name','default_branch','auth_type'])
+D['repositoryConnection'] = obj({**fields('project_id provider repo_owner repo_name default_branch auth_type webhook_id repository_did owner_did owner_handle knot_url'), 'github_installation_configured':boolean(), 'is_private':boolean(), 'atproto_publication_completed':boolean(), 'webhook':ref('tangledWebhook')}, ['project_id','provider','repo_owner','repo_name','default_branch','auth_type'])
+D['tangledWebhookEvent'] = obj(fields('event_id revision status job_id release_id updated_at'), ['event_id','revision','status','updated_at'])
+D['tangledWebhook'] = obj({**fields('hook_id project_id connection_id repository_did repository_full_name actor_did branch url'),'enabled':boolean(),'latest_event':ref('tangledWebhookEvent'), 'registration_state':string(enum=['registered','authorization_required','spindle_required','permission_denied','pending','failed','unregistered','disabled']), **fields('registration_error remote_hook_id spindle_did')}, ['project_id','enabled'])
+D['tangledWebhookSetup'] = obj({**D['tangledWebhook']['properties'],'secret':string()}, ['project_id','enabled'])
 D['repository'] = obj({**fields('id owner owner_login name full_name default_branch html_url provider repository_did owner_did knot_url description'), **fields('private is_private can_write',boolean)})
 D['syncJob'] = obj(fields('job_id project_id release_id status error_code'), ['job_id','project_id','status'])
 D['assignment'] = obj({**fields('id skill_id scope activation_mode target_type target_id'),'required':boolean(),'priority':integer()}, ['skill_id','scope','activation_mode','target_type','target_id','required','priority'])
@@ -94,10 +97,11 @@ S={**R,'skill_id':string()}
 RESOLVE={'request':string(maxLength=65536),'event':string(),'context':ref('context'),**fields('user organization workspace repository task'),'current_skill_ids':strings(),'available_tools':array(ref('availableTool'))}
 OPS={}
 def op(name, inputs=None, output=None, required=(), envelope=None): OPS[PREFIX+name]=(inputs or {},output,tuple(required),envelope)
-op('project.listProjects',output=obj({'projects':array(ref('project'))},['projects']),envelope='projects')
+op('project.listProjects',{'include_deleted':boolean()},output=obj({'projects':array(ref('project'))},['projects']),envelope='projects')
 op('project.createProject',{'name':string(minLength=1,maxLength=256),'slug':string(minLength=1,maxLength=128)},ref('project'),['name','slug'])
 op('project.getProject',P,ref('project'),P)
-op('project.updateProject',{**P,'name':string(minLength=1,maxLength=256)},ref('project'),['project_id','name'])
+op('project.updateProject',{**P,'name':string(minLength=1,maxLength=256),'slug':string(minLength=1,maxLength=128)},ref('project'),['project_id','name'])
+op('project.setSlug',{**P,'slug':string(minLength=1,maxLength=128)},ref('project'),['project_id','slug'])
 op('project.setActive',P,ref('project'),P)
 op('security.listKeys',{**P,'include_revoked':boolean()},obj({'keys':array(ref('apiKey'))},['keys']),P,'keys')
 op('security.createKey',{**P,'name':string(maxLength=64)},ref('createdKey'),P)
@@ -107,11 +111,32 @@ op('release.listReleases',P,obj({'releases':array(ref('release'))},['releases'])
 op('release.activateRelease',R,required=R)
 op('release.getValidation',R,ref('validation'),R)
 op('release.listCompiledSkills',R,obj({'skills':array(ref('compiledSkill'))},['skills']),R,'skills')
-op('release.updateCompiledSkill',{**S,**fields('exposure_type risk_level status summary skill_body schema_json'),'replace_schema':boolean(),'routing':ref('routing'),'runtime':ref('runtimePatch')},ref('compiledSkill'),S)
+op('release.updateCompiledSkill',{**S,**fields('exposure_type risk_level status summary skill_body schema_json expected_version expected_source_checksum'),'replace_schema':boolean(),'routing':ref('routing'),'runtime':ref('runtimePatch')},ref('compiledSkill'),S)
 op('release.proposeMetadataChange',S,ref('proposal'),S)
+D['feedback']=obj({**fields('id project_id skill_id skill_version source_path source_revision category summary evidence suggested_change issue_draft_json external_issue_url created_at updated_at status resolution resolution_kind source_proposal_id resolved_release_id resolved_version'),'revision':integer(minimum=0)},['id','project_id','skill_id','skill_version','category','summary','status','revision','created_at'])
+F={**P,'feedback_id':string()}
+op('feedback.listFeedback',{**P,'status':string(),'skill_id':string(),'limit':integer(minimum=1,maximum=100),'offset':integer(minimum=0,maximum=1000000)},obj({'feedback':array(ref('feedback')),'total':integer(),'limit':integer(),'offset':integer()},['feedback','total','limit','offset']),P)
+op('feedback.getFeedback',F,ref('feedback'),F)
+op('feedback.updateFeedback',{**F,**fields('status resolution resolution_kind source_proposal_id resolved_release_id resolved_version'),'expected_revision':integer(minimum=0)},ref('feedback'),['project_id','feedback_id','status','expected_revision'])
+op('feedback.reportFeedback',{**P,**fields('skill_id version category'),'summary':string(maxLength=2000),'evidence':string(maxLength=8000),'suggested_change':string(maxLength=8000),'create_issue':boolean()},obj({'schemaVersion':integer(),'feedbackId':string(),'effectStatus':string(),'issueDraft':obj(fields('title body'),['title','body']),'creationAuthorized':boolean(),'message':string()},['schemaVersion','feedbackId','effectStatus','issueDraft','creationAuthorized','message']),['project_id','skill_id','version','category','summary','evidence'])
+D['sourceProposal']=obj(fields('operation_id status provider action path expected_revision expected_checksum pull_request_url branch source_path source_checksum head_revision commit_sha ticket_uri patch_uri'),['operation_id','status'])
+op('repository.proposeSourceChange',{**P,**fields('operation_id action path expected_revision expected_checksum source title')},ref('sourceProposal'),['project_id','operation_id','action','path','expected_revision'])
+op('repository.getSource',{**P,**fields('path revision')},obj({**fields('path revision checksum source'),'exists':boolean()},['path','revision','exists']),['project_id','path'])
+op('repository.listSourceProposals',{**P,'operation_id':string(),'limit':integer(minimum=1,maximum=100),'offset':integer(minimum=0,maximum=1000000)},obj({'proposals':array(obj(fields('operation_id status receipt_json created_at'),['operation_id','status','created_at'])),'limit':integer(),'offset':integer()},['proposals','limit','offset']),P)
+D['lifecycle']=obj({**D['project']['properties'],**fields('project_id deletion_mode'),**fields('ok archived deleted restored disconnected credentials_revoked releases_preserved repository_scoped_policy_removed',boolean)})
+for name in ['archiveProject','restoreProject','deleteProject']:op('project.'+name,P,ref('lifecycle'),P)
+op('repository.disconnectRepository',P,ref('lifecycle'),P)
+op('domain.removeDomain',P,ref('domain'),P)
+
+
 op('analytics.listRequestLogs',{**P,'limit':integer(minimum=1),'offset':integer(minimum=0)},obj({'logs':array(ref('requestLog'))},['logs']),P,'logs')
 op('repository.connectRepository',{**P,**fields('provider owner repo branch repo_owner repo_name default_branch auth_type token installation_id repository_did owner_did'), 'is_private':boolean(), 'migrate_from':obj(fields('provider repo_owner repo_name default_branch'), ['provider','repo_owner','repo_name','default_branch'])},ref('repositoryConnection'),P)
 op('repository.getConnection',P,ref('repositoryConnection'),P)
+op('repository.getTangledWebhook',P,ref('tangledWebhook'),P)
+op('repository.setupTangledWebhook',P,ref('tangledWebhookSetup'),P)
+op('repository.rotateTangledWebhook',P,ref('tangledWebhookSetup'),P)
+op('repository.disableTangledWebhook',P,ref('tangledWebhook'),P)
+
 op('telemetry.getUsage',{**P,**fields('window sort direction skill_id'),'page':integer(minimum=1,maximum=1000000),'page_size':integer(minimum=1,maximum=100)},ref('usage'),P)
 op('runtime.getSettings',P,ref('settings'),P)
 op('runtime.updateSettings',{**P,'telemetry_enabled':boolean(),'telemetry_retention_days':integer(),'feedback_issue_creation_enabled':boolean(),'provider_preferences_json':string(),'assignments':array(ref('assignment'),maxLength=100)},ref('settings'),P)
@@ -144,8 +169,8 @@ op('agent.readResource',{'uri':string()},obj({'contents':array(ref('resourceCont
 op('agent.getPrompt',{'name':string(),'arguments':array(obj({'name':string(),'value':string()},['name','value']))},obj({'description':string(),'messages':array(ref('message'))},['messages']),['name'])
 for name in ['subscribeResource','unsubscribeResource']:op('agent.'+name,{'uri':string()},obj({}),['uri'])
 
-op('publication.getReview',{**P,'include_telemetry':boolean(),'cursor':integer(minimum=0),'limit':integer(minimum=1,maximum=100)},obj({'owner_did':string(),'project_id':string(),'digest':string(),'entry_count':integer(),'has_telemetry':boolean(),'warnings':strings(),'entries_json':string(),'next_cursor':integer()},['owner_did','project_id','digest','entry_count','has_telemetry','warnings','entries_json']),P)
-op('publication.publishReview',{**P,'review_digest':string(),'public':boolean(),'telemetry':boolean()},obj({'status':string(),'digest':string(),'completed':integer(),'total':integer(),'uri':string(),'cid':string()},['status','digest']),['project_id','review_digest','public','telemetry'])
+op('publication.getReview',{**P,'include_telemetry':boolean(),'cursor':integer(minimum=0),'limit':integer(minimum=1,maximum=100)},obj({'owner_did':string(),'project_id':string(),'digest':string(),'space_uri':string(),'entry_count':integer(),'has_telemetry':boolean(),'warnings':strings(),'entries_json':string(),'next_cursor':integer()},['owner_did','project_id','digest','entry_count','has_telemetry','warnings','entries_json']),P)
+op('publication.publishReview',{**P,'review_digest':string(),'public':boolean(),'private':boolean(),'space_uri':string(),'telemetry':boolean()},obj({'status':string(),'digest':string(),'completed':integer(),'total':integer(),'uri':string(),'cid':string()},['status','digest']),['project_id','review_digest','public','telemetry'])
 op('publication.reconcileProject',P,obj({'status':string()},['status']),P)
 op('publication.verifyProject',P,obj({**fields('status owner_did project_id'),'checked_records':integer(minimum=0),'collections':array(obj({'collection':string(),'checked_records':integer(minimum=0)},['collection','checked_records'])),'issues':array(obj(fields('code message uri expected_cid actual_cid'),['code','message']))},['status','owner_did','project_id','checked_records','collections','issues']),P)
 
@@ -183,14 +208,20 @@ def generate():
             name = group + ('.authAdmin' if admin else '.authClient')
             schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':('Admin ' if admin else '') + group.split('.')[-1].capitalize() + ' access','detail':'Call the published operations for this capability. Account authorization, ownership and administrator restrictions still apply.','permissions':[{'type':'permission','resource':'rpc','inheritAud':True,'lxm':methods}]}}}
     record_types = sorted(path.stem for path in (ROOT/'lexicons').glob('dev.mycontextprotocol.data.*.json') if json.loads(path.read_text()).get('defs',{}).get('main',{}).get('type') == 'record')
+    space_type = PREFIX + 'space.project'
+    schemas[space_type] = {'lexicon':1,'id':space_type,'defs':{'main':{'type':'space','key':'any','title':'Private project data','description':'Owner-controlled project metadata, releases, feedback, opted-in usage telemetry and bounded request history. Skill source files remain in Git; credentials and operational secrets are excluded.','collections':record_types}}}
     name = 'dev.mycontextprotocol.data.authRecords'
-    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Public project records','detail':'Create, update and delete public project metadata, releases, feedback and opted-in telemetry. Public copies may be replicated. Skill files remain in Git.','permissions':[{'type':'permission','resource':'repo','collection':record_types,'action':['create','update','delete']}]}}}
+    # Retain the published name so old includes resolve, while removing every
+    # public product write grant. Existing sessions must reconnect for Spaces.
+    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Retired public project access','detail':'Public project storage is retired. This set grants no access. Reconnect to authorize private project Spaces.','permissions':[]}}}
+    name = PREFIX + 'space.authRecords'
+    schemas[name] = {'lexicon':1,'id':name,'defs':{'main':{'type':'permission-set','title':'Private project data','detail':'Read your own private project data, create immutable project metadata and telemetry records, remove retained records, and create personal project Spaces. Skill files remain in Git.','permissions':[{'type':'permission','resource':'space','spaceType':space_type,'authority':'self','collection':record_types,'action':['read_self','create','delete'],'manage':['create']}]}}}
     return manifest,schemas,metadata
 
 def ts_type(schema):
     typ=schema['type']
     if typ=='ref':return 'XRPC'+schema['ref'].split('#')[-1][0].upper()+schema['ref'].split('#')[-1][1:]
-    if typ=='string':return 'string'
+    if typ=='string':return ' | '.join(json.dumps(value) for value in schema['enum']) if 'enum' in schema else 'string'
     if typ=='integer':return 'number'
     if typ=='boolean':return 'boolean'
     if typ=='array':return 'Array<'+ts_type(schema['items'])+'>'

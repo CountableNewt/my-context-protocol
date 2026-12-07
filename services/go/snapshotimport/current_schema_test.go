@@ -20,6 +20,8 @@ func TestCurrentSnapshotPreservesOAuthAndPublicationState(t *testing.T) {
 	}
 	if _, err := db.Batch(ctx, []turso.Statement{
 		{SQL: `INSERT INTO accounts(id,login) VALUES('ATPROTO-NATIVE','native')`},
+		{SQL: `INSERT INTO projects(id,account_id,name,slug) VALUES('private-project','ATPROTO-NATIVE','Private logs','private-logs')`},
+		{SQL: `INSERT INTO private_request_logs(id,project_id,timestamp,client_id,method,status,error_message) VALUES('private-request','private-project',1234.25,'apikey:private-client','tools/call','200','private diagnostic Ω')`},
 		{SQL: `INSERT INTO atproto_oauth_requests(state_hash,payload_encrypted,expires_at) VALUES('request-hash','encrypted-request',1234)`},
 		{SQL: `INSERT INTO atproto_oauth_sessions(did,session_hash,payload_encrypted,updated_at,revoked) VALUES('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa','session-hash','encrypted-session',1234,1)`},
 		{SQL: `INSERT INTO atproto_publication_intents(owner_did,intent_key,digest,mutation_json,record_uri,status,created_at,updated_at) VALUES('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa','intent','digest','{"private":"unpublished Ω"}','at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/dev.mycontextprotocol.project.record/key','pending',1234,1235)`},
@@ -42,7 +44,7 @@ func TestCurrentSnapshotPreservesOAuthAndPublicationState(t *testing.T) {
 	if snapshot.Format != CurrentFormat {
 		t.Fatal("wrong current format")
 	}
-	for _, name := range []string{"atproto_oauth_requests", "atproto_oauth_sessions", "atproto_publication_intents"} {
+	for _, name := range []string{"atproto_oauth_requests", "atproto_oauth_sessions", "atproto_publication_intents", "private_request_logs"} {
 		found := false
 		for _, table := range snapshot.Tables {
 			if table.Name == name {
@@ -68,6 +70,9 @@ func TestCurrentSnapshotPreservesOAuthAndPublicationState(t *testing.T) {
 	}
 	if got := scalar(t, target, "SELECT mutation_json FROM atproto_publication_intents"); !strings.Contains(got.Value.(string), "unpublished Ω") {
 		t.Fatal("intent changed")
+	}
+	if got := scalar(t, target, "SELECT error_message FROM private_request_logs WHERE id='private-request'"); got.Value != "private diagnostic Ω" {
+		t.Fatal("private operational log changed")
 	}
 	if _, err = Verify(ctx, target, artifact); err != nil {
 		t.Fatal("current verify", err)

@@ -3,6 +3,14 @@ import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
 describe("proxy", () => {
+  it("does not interpret login parameters on public CLI release URLs", () => {
+    for (const path of ["/cli/latest", "/cli/download/v0.1.0/darwin/arm64"]) {
+      const res = proxy(new NextRequest(`https://mycontextprotocol.dev${path}?auth_token=not-a-release-credential`));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("set-cookie")).toBeNull();
+    }
+  });
   it("continues the request when auth_token is absent", () => {
     const res = proxy(new NextRequest("http://localhost:3000/dashboard"));
     expect(res.status).toBe(200);

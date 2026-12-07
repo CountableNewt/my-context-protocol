@@ -14,7 +14,8 @@
           "lxm": [
             "dev.mycontextprotocol.domain.getDomain",
             "dev.mycontextprotocol.domain.setDomain",
-            "dev.mycontextprotocol.domain.verifyDomain"
+            "dev.mycontextprotocol.domain.verifyDomain",
+            "dev.mycontextprotocol.domain.removeDomain"
           ]
         }
       ]

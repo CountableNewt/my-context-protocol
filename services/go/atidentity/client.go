@@ -20,10 +20,13 @@ import (
 
 // ClientConfig configures the hosted confidential OAuth client. Collections are
 // explicit NSIDs rather than broad transitional or wildcard permissions.
+const ProjectSpaceType = "dev.mycontextprotocol.space.project"
+
 type ClientConfig struct {
 	ClientID    string
 	CallbackURL string
 	Collections []string
+	SpaceTypes  []string
 	ServiceAuth []ServicePermission
 	PrivateKey  atcrypto.PrivateKey
 	KeyID       string
@@ -60,6 +63,7 @@ func NewClient(c ClientConfig, store oauth.ClientAuthStore) (*oauth.ClientApp, o
 		return nil, empty, errors.New("hosted OAuth requires a P-256 assertion key and key ID")
 	}
 	scopes := []string{"atproto"}
+	spaceTypes := append([]string(nil), c.SpaceTypes...)
 	if len(c.Collections) > 128 {
 		return nil, empty, errors.New("too many OAuth collections")
 	}
@@ -67,11 +71,35 @@ func NewClient(c ClientConfig, store oauth.ClientAuthStore) (*oauth.ClientApp, o
 		if _, err := syntax.ParseNSID(collection); err != nil {
 			return nil, empty, fmt.Errorf("invalid OAuth collection: %w", err)
 		}
+		// Old deployment configuration must never restore public product writes.
+		// Product metadata now has one private, owner-scoped storage destination.
+		if strings.HasPrefix(collection, "dev.mycontextprotocol.") {
+			if !slices.Contains(spaceTypes, ProjectSpaceType) {
+				spaceTypes = append(spaceTypes, ProjectSpaceType)
+			}
+			continue
+		}
 		for _, action := range []string{"create", "update", "delete"} {
 			scope := "repo:" + collection + "?action=" + action
 			if !slices.Contains(scopes, scope) {
 				scopes = append(scopes, scope)
 			}
+		}
+	}
+	if len(spaceTypes) > 32 {
+		return nil, empty, errors.New("too many OAuth space types")
+	}
+	for _, spaceType := range spaceTypes {
+		if _, err := syntax.ParseNSID(spaceType); err != nil {
+			return nil, empty, fmt.Errorf("invalid OAuth space type: %w", err)
+		}
+		// Explicit read_self excludes delegation-token access to other authors.
+		// Immutable records need create/delete, never arbitrary updates; space
+		// policy can be created but cannot be broadened by this OAuth grant.
+		query := url.Values{"authority": {"self"}, "action": {"read_self", "create", "delete"}, "manage": {"create"}}
+		scope := "space:" + spaceType + "?" + query.Encode()
+		if !slices.Contains(scopes, scope) {
+			scopes = append(scopes, scope)
 		}
 	}
 	if len(c.ServiceAuth) > 256 {
@@ -115,7 +143,7 @@ func NewClient(c ClientConfig, store oauth.ClientAuthStore) (*oauth.ClientApp, o
 
 func dynamicRepositoryMethod(method string) bool {
 	switch method {
-	case "org.tangled.repo.listRepos", "org.tangled.temp.repo.getRepoByName", "org.tangled.temp.git.getArchive", "org.tangled.temp.git.getBranch", "org.tangled.temp.git.listBranches", "org.tangled.temp.git.listCommits", "org.tangled.temp.git.getTree", "org.tangled.temp.git.getEntry", "org.tangled.temp.git.getBlob", "org.tangled.git.receivePack", "org.tangled.review.submitPatch", "com.atproto.repo.createRecord":
+	case "org.tangled.repo.getRepo", "org.tangled.webhook.createWebhook", "org.tangled.webhook.listWebhooks", "org.tangled.webhook.updateWebhook", "org.tangled.webhook.deleteWebhook", "org.tangled.repo.listRepos", "org.tangled.temp.repo.getRepoByName", "org.tangled.temp.git.getArchive", "org.tangled.temp.git.getBranch", "org.tangled.temp.git.listBranches", "org.tangled.temp.git.listCommits", "org.tangled.temp.git.getTree", "org.tangled.temp.git.getEntry", "org.tangled.temp.git.getBlob", "org.tangled.git.receivePack", "org.tangled.review.submitPatch", "com.atproto.repo.createRecord":
 		return true
 	default:
 		return false

@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -16,7 +17,7 @@ import (
 
 // Select one repository consistently for legacy projects with multiple connections.
 // The join keeps dashboard listings to one query regardless of project count.
-const projectSelect = `SELECT p.*,r.provider AS connection_provider,r.repo_owner AS connection_owner,r.repo_name AS connection_name,r.default_branch AS connection_branch
+const projectSelect = `SELECT p.*,(SELECT a.archived_at FROM project_archives a WHERE a.project_id=p.id) AS archived_at,(SELECT d.deleted_at FROM project_deletions d WHERE d.project_id=p.id) AS deleted_at,r.provider AS connection_provider,r.repo_owner AS connection_owner,r.repo_name AS connection_name,r.default_branch AS connection_branch
 FROM projects p LEFT JOIN repo_connections r ON r.id=(SELECT first.id FROM repo_connections first WHERE first.project_id=p.id ORDER BY first.created_at ASC,first.id ASC LIMIT 1)`
 
 func (s *Service) projectResponse(p row) row {
@@ -35,7 +36,9 @@ func (s *Service) projectResponse(p row) row {
 	if host != "" {
 		mcp = "https://" + host + s.cfg.MCPPath
 	}
-	result := row{"id": p["id"], "account_id": p["account_id"], "name": p["name"], "slug": p["slug"], "subdomain": str(p["subdomain"]), "created_at": requiredDate(p["created_at"]), "custom_domain": p["custom_domain"], "custom_domain_verified_at": date(p["custom_domain_verified_at"]), "active_release_id": p["active_release_id"], "mcp_url": mcp, "mcp_oauth_enabled": s.cfg.MCPOAuthEnabled, "suspended_at": nil, "repo_connection": connection}
+	result := row{"id": p["id"], "account_id": p["account_id"], "name": p["name"], "slug": p["slug"], "subdomain": str(p["subdomain"]), "created_at": requiredDate(p["created_at"]), "custom_domain": p["custom_domain"], "custom_domain_verified_at": date(p["custom_domain_verified_at"]), "active_release_id": p["active_release_id"], "mcp_url": mcp, "mcp_oauth_enabled": s.cfg.MCPOAuthEnabled, "suspended_at": date(p["archived_at"]), "repo_connection": connection}
+	result["deleted"] = p["deleted_at"] != nil
+	result["deleted_at"] = date(p["deleted_at"])
 	if completed, ok := p["atproto_publication_completed"]; ok && s.cfg.Records != nil {
 		result["atproto_publication_completed"] = completed
 	}
@@ -125,8 +128,14 @@ func (s *Service) keys(r *http.Request, p row, path []string) (any, int, error) 
 			}
 			key := "mcp_" + token
 			prefix := key[:12]
-			_, e = s.exec(ctx, "INSERT INTO api_keys(id,project_id,name,key_prefix,key_hash,status,created_at) VALUES(?,?,?,?,?,'active',?)", id, pid, name, prefix, security.HashToken(key), s.now().Unix())
-			return row{"id": id, "key": key, "prefix": prefix, "name": name}, 200, e
+			result, e := s.exec(ctx, "INSERT INTO api_keys(id,project_id,name,key_prefix,key_hash,status,created_at) SELECT ?,?,?,?,?,'active',? WHERE NOT EXISTS(SELECT 1 FROM project_deletions WHERE project_id=?)", id, pid, name, prefix, security.HashToken(key), s.now().Unix(), pid)
+			if e != nil {
+				return nil, 0, e
+			}
+			if result.AffectedRowCount != 1 {
+				return nil, 0, apiError{409, "Project was deleted; restore it before creating a key"}
+			}
+			return row{"id": id, "key": key, "prefix": prefix, "name": name}, 200, nil
 		}
 	}
 	if len(path) != 1 {
@@ -253,15 +262,19 @@ func (s *Service) releases(r *http.Request, p row, path []string) (any, int, err
 				if message == "" {
 					message = "Release failed; no structured validation report was stored."
 				}
-				return row{"is_valid": false, "errors": []row{{"path": "release", "message": message}}, "warnings": []any{}}, 200, nil
+				return row{"is_valid": false, "status": "failed", "errors": []row{{"path": "release", "message": message}}, "warnings": []any{}}, 200, nil
 			}
-			return row{"is_valid": true, "errors": []any{}, "warnings": []any{}}, 200, nil
+			status := "unavailable"
+			if member(str(release["status"]), "queued", "running", "syncing", "compiling", "publishing") {
+				status = "pending"
+			}
+			return row{"is_valid": false, "status": status, "errors": []any{}, "warnings": []any{}}, 200, nil
 		}
 		var report map[string]any
 		if json.Unmarshal([]byte(str(record["report_json"])), &report) != nil || report == nil {
-			return row{"is_valid": false, "errors": []row{{"path": "report", "message": "Could not parse validation report JSON"}}, "warnings": []any{}}, 200, nil
+			return row{"is_valid": false, "status": "invalid_report", "errors": []row{{"path": "report", "message": "Could not parse validation report JSON"}}, "warnings": []any{}}, 200, nil
 		}
-		return row{"is_valid": report["is_valid"] == true, "errors": validationEntries(report["errors"]), "warnings": validationEntries(report["warnings"])}, 200, nil
+		return row{"is_valid": report["is_valid"] == true, "status": "completed", "errors": validationEntries(report["errors"]), "warnings": validationEntries(report["warnings"])}, 200, nil
 	}
 	if path[1] == "compiled-skills" {
 		if len(path) == 4 && path[3] == "writeback" && r.Method == "POST" && s.cfg.Writeback != nil {
@@ -381,7 +394,7 @@ func (s *Service) logs(r *http.Request, pid string) (any, int, error) {
 			return nil, 0, bad("Invalid offset")
 		}
 	}
-	rows, e := s.query(r.Context(), `SELECT l.id,l.project_id,l.release_id,l.timestamp,CASE WHEN l.client_id LIKE 'apikey:%' THEN COALESCE((SELECT COALESCE(NULLIF(TRIM(k.name),''),k.key_prefix) FROM api_keys k WHERE k.project_id=l.project_id AND k.id=SUBSTR(l.client_id,8)),'API key (removed)') ELSE l.client_id END AS client_id,l.method,l.latency_ms,CAST(l.status AS INTEGER) AS status,l.error_code,l.error_message FROM request_logs l WHERE l.project_id=? ORDER BY l.timestamp DESC,l.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
+	rows, e := s.query(r.Context(), `SELECT l.id,l.project_id,l.release_id,l.timestamp,CASE WHEN l.client_id LIKE 'apikey:%' THEN COALESCE((SELECT COALESCE(NULLIF(TRIM(k.name),''),k.key_prefix) FROM api_keys k WHERE k.project_id=l.project_id AND k.id=SUBSTR(l.client_id,8)),'API key (removed)') ELSE l.client_id END AS client_id,l.method,l.latency_ms,CAST(l.status AS INTEGER) AS status,l.error_code,l.error_message FROM `+requestlog.Relation+` l WHERE l.project_id=? ORDER BY l.timestamp DESC,l.id DESC LIMIT ? OFFSET ?`, pid, limit, offset)
 	for _, v := range rows {
 		v["timestamp"] = requiredDate(v["timestamp"])
 	}
