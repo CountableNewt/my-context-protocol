@@ -14,7 +14,7 @@ def check(root, require_complete=False):
     directory = root / 'lexicons'
     manifest = json.loads((directory / 'operations.json').read_text())
     schemas = {}
-    for path in directory.glob('*.json'):
+    for path in sorted(directory.glob('*.json')):
         if path.name == 'operations.json':
             continue
         value = json.loads(path.read_text())
@@ -76,7 +76,9 @@ def check(root, require_complete=False):
                     assert permission.get('manage') == ['create'], f'{owner}: project space policy changes are not granted'
                     assert set(permission.get('collection', [])) == set(schemas[target]['defs']['main']['collections']), f'{owner}: space permission collections differ from declaration'
 
-    for nsid, value in schemas.items():
+    # Validate Space declarations before the permission sets derived from them,
+    # so a broken declaration reports its own error on every filesystem.
+    for nsid, value in sorted(schemas.items(), key=lambda item: (item[1]['defs'].get('main', {}).get('type') != 'space', item[0])):
         for definition in value['defs'].values():
             walk(definition, nsid)
     routes, names = set(), set()
