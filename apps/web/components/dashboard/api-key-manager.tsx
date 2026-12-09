@@ -38,6 +38,7 @@ import { MYCONTEXT_CATALOG_TOOL_NAME } from "@/lib/mcp-tool-names";
 import type { ApiKey } from "@/lib/types";
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { toastError, toastSuccess } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 const API_KEY_NAME_MAX_LEN = 64;
 
@@ -325,8 +326,13 @@ export function ApiKeyManager({
           }
         }}
       >
-        <DialogContent className="max-h-[min(90vh,calc(100vh-2rem))] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent
+          className={cn(
+            "max-h-[min(90vh,calc(100vh-2rem))] overflow-y-auto",
+            createdKey && "sm:max-w-[min(56rem,calc(100vw-2rem))]",
+          )}
+        >
+          <DialogHeader className="pr-8">
             <DialogTitle>
               {createdKey ? "API Key Created" : "Create API Key"}
             </DialogTitle>
@@ -376,7 +382,7 @@ export function ApiKeyManager({
               </DialogFooter>
             </form>
           ) : (
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="api-key-post-create-name">Display Name</Label>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -412,8 +418,8 @@ export function ApiKeyManager({
                   </Button>
                 </div>
               </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium">Secret</p>
                   <Button
                     size="sm"
@@ -429,15 +435,15 @@ export function ApiKeyManager({
                     Copy Key
                   </Button>
                 </div>
-                <div className="flex items-center gap-2 rounded-lg bg-muted p-4">
-                  <code className="flex-1 break-all font-mono text-sm">
+                <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted p-4">
+                  <code className="min-w-0 flex-1 break-all font-mono text-sm">
                     {createdKey.key}
                   </code>
                 </div>
               </div>
               {mcpUrl ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium">mcp.json object</p>
                     <Button
                       size="sm"
@@ -458,7 +464,7 @@ export function ApiKeyManager({
                       Copy mcp.json Object
                     </Button>
                   </div>
-                  <pre className="bg-muted max-h-48 overflow-auto rounded-lg p-4 text-xs leading-relaxed">
+                  <pre className="bg-muted max-h-48 w-full max-w-full overflow-auto rounded-lg p-4 text-xs leading-relaxed">
                     {buildMcpJsonConfig(mcpUrl, createdKey.key, { projectSlug })}
                   </pre>
                 </div>
