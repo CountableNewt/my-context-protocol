@@ -162,9 +162,10 @@ metadata proposals, public DNS-backed schema resolution, generated-client calls,
 and mapped tenant-host MCP. Chrome native control subsequently verified the existing production GitHub login
 and completed DNS publication. ATProto browser acceptance remains pending.
 Vercel keeps Sensitive credentials inside the hosted environment; the explicit
-signed operator service is prepared to use them there. Deployment is currently
-blocked by the Hobby 100-deployments/day limit, and the owner chose to wait for
-reset rather than upgrade billing. Linear and the custom
+signed operator service is prepared to use them there. At the 2026-11-22
+checkpoint, deployment was blocked by the Vercel Hobby 100-deployments/day
+limit, and the owner chose to wait for reset rather than upgrade billing at that
+time (the team later upgraded to Vercel Pro on 2026-12-12). Linear and the custom
 MyContextProtocol endpoint were not available in the connected tool inventory.
 
 References: [Lexicon](https://atproto.com/specs/lexicon),
