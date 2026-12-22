@@ -1,27 +1,16 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Providers } from "@/components/providers";
 import { SkipToMainContent } from "@/components/a11y/skip-to-main";
+import { resolveMetadataBase } from "@/lib/metadata-base";
 
 const siteName = "MyContextProtocol";
 const description = "Hosted MCP endpoint for SKILL.md repos";
 
-/** Absolute URLs for Open Graph / Twitter require a resolved origin at build time. */
-function metadataBase(): URL {
-  const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (fromEnv) {
-    const normalized = fromEnv.replace(/\/+$/, "");
-    return new URL(`${normalized}/`);
-  }
-  if (process.env.VERCEL_URL) {
-    return new URL(`https://${process.env.VERCEL_URL}/`);
-  }
-  return new URL("http://localhost:3000/");
-}
-
 export const metadata: Metadata = {
-  metadataBase: metadataBase(),
+  metadataBase: resolveMetadataBase(),
   title: {
     default: siteName,
     template: `%s · ${siteName}`,
@@ -57,6 +46,7 @@ export default function RootLayout({
         <SkipToMainContent />
         <Providers>{children}</Providers>
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
