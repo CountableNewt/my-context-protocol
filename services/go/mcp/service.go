@@ -19,6 +19,29 @@ import (
 	"unicode/utf8"
 )
 
+// ProjectContextError carries a client-safe explanation for a ProjectContext
+// failure. Other errors are logged and reported generically.
+type ProjectContextError struct {
+	Message string
+	Err     error
+}
+
+func (e *ProjectContextError) Error() string { return e.Message + ": " + e.Err.Error() }
+func (e *ProjectContextError) Unwrap() error { return e.Err }
+
+const projectUnavailable = "Canonical project is temporarily unavailable"
+
+// projectContextFailure logs the cause, which responses never expose, and
+// returns the client-facing message.
+func projectContextFailure(project string, err error) string {
+	slog.Error("MCP project context unavailable", "project_id", project, "error", err)
+	var known *ProjectContextError
+	if errors.As(err, &known) && known.Message != "" {
+		return known.Message
+	}
+	return projectUnavailable
+}
+
 type Config struct {
 	ProjectContext      func(context.Context, Project) (context.Context, error)
 	Path                string
@@ -129,6 +152,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" && r.Method == "GET" {
 		tenant, err := s.ResolveTenant(r)
 		if err != nil {
+			slog.Error("MCP tenant routing failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			s.plain(w, 503, "Tenant routing unavailable")
 			return
 		}
@@ -165,6 +189,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	tenant, err := s.ResolveTenant(r)
 	if err != nil {
+		slog.Error("MCP tenant routing failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		s.plain(w, 503, "Tenant routing unavailable")
 		return
 	}
@@ -173,6 +198,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if allowed, err := s.AllowIngress(r); err != nil {
+		slog.Error("MCP ingress rate limit failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		s.plain(w, 503, "Rate limiting unavailable")
 		return
 	} else if !allowed {
@@ -219,6 +245,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		projectID := ""
+		if tenant != nil {
+			projectID = tenant.ID
+		}
+		slog.Error("MCP credential verification failed", "project_id", projectID, "method", r.Method, "path", r.URL.Path, "error", err)
 		s.plain(w, 503, "Credential service unavailable")
 		return
 	}
@@ -229,13 +260,14 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.config.ProjectContext != nil {
 		ctx, e := s.config.ProjectContext(r.Context(), principal.Project)
 		if e != nil {
-			s.plain(w, 503, "Canonical project is temporarily unavailable")
+			s.plain(w, 503, projectContextFailure(principal.Project.ID, e))
 			return
 		}
 		r = r.WithContext(ctx)
 	}
 	revision, err := s.store.Revision(r.Context(), principal.Project.ID)
 	if err != nil {
+		slog.Error("MCP catalog revision lookup failed", "project_id", principal.Project.ID, "method", r.Method, "path", r.URL.Path, "error", err)
 		s.plain(w, 503, "Catalog revision unavailable")
 		return
 	}
@@ -380,6 +412,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request, principal Principa
 	}
 	snapshot, err := s.store.Snapshot(r.Context(), principal.Project.ID)
 	if err != nil {
+		slog.Error("MCP catalog snapshot failed", "project_id", principal.Project.ID, "rpc_method", request.Method, "error", err)
 		s.rpcError(w, request.ID, -32603, "Catalog unavailable")
 		return
 	}

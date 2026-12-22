@@ -10,9 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -80,11 +83,22 @@ type DatabaseError struct {
 // Error deliberately excludes server error text, which may contain stored secrets.
 func (e *DatabaseError) Error() string { return "Turso statement failed (" + e.Code + ")" }
 
-type Client struct {
-	endpoint string
-	token    string
-	http     *http.Client
+type httpStatusError struct {
+	StatusCode int
 }
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("Turso HTTP status %d", e.StatusCode) }
+
+type Client struct {
+	endpoint    string
+	token       string
+	http        *http.Client
+	maxAttempts int
+	baseBackoff time.Duration
+}
+
+const defaultMaxAttempts = 3
+const defaultBaseBackoff = 50 * time.Millisecond
 
 // New requires TLS, except for loopback HTTP used by local tests/development.
 // A private client prevents redirects from moving database authorization elsewhere.
@@ -104,7 +118,19 @@ func New(rawURL, token string) (*Client, error) {
 		return nil, errors.New("Turso auth token is required")
 	}
 	parsed.Path = "/v2/pipeline"
-	return &Client{endpoint: parsed.String(), token: token, http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	var transport http.RoundTripper
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		cloned := base.Clone()
+		cloned.IdleConnTimeout = 30 * time.Second
+		transport = cloned
+	}
+	return &Client{
+		endpoint:    parsed.String(),
+		token:       token,
+		http:        &http.Client{Transport: transport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		maxAttempts: defaultMaxAttempts,
+		baseBackoff: defaultBaseBackoff,
+	}, nil
 }
 
 type condition struct {
@@ -133,18 +159,27 @@ type pipeline struct {
 
 // Execute runs one statement and closes its stream in the same HTTP request.
 func (c *Client) Execute(ctx context.Context, stmt Statement) (*Result, error) {
-	raw, err := c.send(ctx, request{Type: "batch", Batch: &batch{Steps: []step{
+	op := request{Type: "batch", Batch: &batch{Steps: []step{
 		{Statement: Statement{SQL: "PRAGMA foreign_keys=ON"}},
 		{Condition: ok(0), Statement: stmt},
-	}}})
+	}}}
+	var out *Result
+	err := c.withRetry(ctx, isReadOnlySQL(stmt.SQL), func() error {
+		raw, err := c.send(ctx, op)
+		if err != nil {
+			return err
+		}
+		results, err := decodeBatch(raw, 2, 1)
+		if err != nil {
+			return err
+		}
+		out = results[1]
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	results, err := decodeBatch(raw, 2, 1)
-	if err != nil {
-		return nil, err
-	}
-	return results[1], nil
+	return out, nil
 }
 
 // Batch executes all statements in one explicit transaction. Each step depends
@@ -196,11 +231,20 @@ func (c *Client) batch(ctx context.Context, statements []Statement, rebuild, dry
 	}
 	steps = append(steps, step{Condition: ok(commitIndex - 1), Statement: Statement{SQL: end}})
 	steps = append(steps, step{Condition: &condition{Type: "not", Cond: ok(commitIndex)}, Statement: Statement{SQL: "ROLLBACK"}})
-	raw, err := c.send(ctx, request{Type: "batch", Batch: &batch{Steps: steps}})
-	if err != nil {
-		return nil, err
-	}
-	results, err := decodeBatch(raw, len(steps), commitIndex)
+	op := request{Type: "batch", Batch: &batch{Steps: steps}}
+	var results []*Result
+	err := c.withRetry(ctx, dryRun, func() error {
+		raw, err := c.send(ctx, op)
+		if err != nil {
+			return err
+		}
+		decoded, err := decodeBatch(raw, len(steps), commitIndex)
+		if err != nil {
+			return err
+		}
+		results = decoded
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +253,105 @@ func (c *Client) batch(ctx context.Context, statements []Statement, rebuild, dry
 		output[i] = *results[i+2]
 	}
 	return output, nil
+}
+
+func (c *Client) withRetry(ctx context.Context, idempotent bool, run func() error) error {
+	attempts := c.maxAttempts
+	if attempts < 1 {
+		attempts = 1
+	}
+	base := c.baseBackoff
+	if base <= 0 {
+		base = defaultBaseBackoff
+	}
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		err := run()
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if attempt+1 >= attempts || ctx.Err() != nil || !isRetryable(err, idempotent) {
+			return err
+		}
+		delay := base << attempt
+		jitter := delay / 2
+		if jitter > 0 {
+			delay = jitter + rand.N(jitter+1)
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return lastErr
+}
+
+// isReadOnlySQL conservatively identifies single-statement SELECT queries that
+// have no side effects and are safe to retry on transient network/502/504 errors.
+func isReadOnlySQL(sql string) bool {
+	trimmed := strings.TrimSpace(sql)
+	trimmed = strings.TrimSuffix(trimmed, ";")
+	if strings.Contains(trimmed, ";") || len(trimmed) < 7 {
+		return false
+	}
+	if !strings.EqualFold(trimmed[:6], "SELECT") {
+		return false
+	}
+	switch trimmed[6] {
+	case ' ', '\t', '\n', '\r':
+		return true
+	default:
+		return false
+	}
+}
+
+func isBusyCode(code string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(code))
+	return upper == "SQLITE_BUSY" || strings.HasPrefix(upper, "SQLITE_BUSY_") || upper == "SQLITE_LOCKED" || strings.HasPrefix(upper, "SQLITE_LOCKED_")
+}
+
+func isRetryable(err error, idempotent bool) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var dbErr *DatabaseError
+	if errors.As(err, &dbErr) {
+		// SQLite aborted or rolled back without committing; safe for both reads and writes.
+		return isBusyCode(dbErr.Code)
+	}
+	var statusErr *httpStatusError
+	if errors.As(err, &statusErr) {
+		switch statusErr.StatusCode {
+		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+			return true
+		case http.StatusBadGateway, http.StatusGatewayTimeout:
+			return idempotent
+		default:
+			return false
+		}
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return idempotent
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		if opErr.Op == "dial" {
+			return true
+		}
+		return idempotent
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return idempotent
+	}
+	return false
 }
 
 func decodeBatch(raw json.RawMessage, count, requiredThrough int) ([]*Result, error) {
@@ -265,7 +408,7 @@ func (c *Client) send(ctx context.Context, operation request) (json.RawMessage, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Turso HTTP status %d", resp.StatusCode)
+		return nil, &httpStatusError{StatusCode: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -199,5 +200,167 @@ func TestEmptyBlobAndTextAreNotNull(t *testing.T) {
 		if err != nil || string(actual) != tc.expected {
 			t.Fatalf("value encoded as %s, expected %s (%v)", actual, tc.expected, err)
 		}
+	}
+}
+
+func newFastRetryClient(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+	client := newTestClient(t, handler)
+	client.baseBackoff = time.Millisecond
+	return client
+}
+
+func TestRetriesSQLiteBusyAndLockedForReadsAndWrites(t *testing.T) {
+	for _, code := range []string{"SQLITE_BUSY", "SQLITE_BUSY_SNAPSHOT", "SQLITE_LOCKED"} {
+		t.Run(code, func(t *testing.T) {
+			calls := 0
+			client := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if calls < 3 {
+					fmt.Fprint(w, wireResult("batch", fmt.Sprintf(`{"step_results":[%s,null],"step_errors":[null,{"code":%q,"message":"secret lock detail"}]}`, emptyResult, code)))
+					return
+				}
+				fmt.Fprint(w, wireResult("execute", emptyResult))
+			})
+			if _, err := client.Execute(context.Background(), Statement{SQL: "UPDATE api_keys SET last_used_at=1"}); err != nil || calls != 3 {
+				t.Fatalf("write Execute did not recover from %s: calls=%d err=%v", code, calls, err)
+			}
+			calls = 0
+			batchClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if calls == 1 {
+					fmt.Fprint(w, wireResult("batch", fmt.Sprintf(`{"step_results":[%s,null,null,null,%s],"step_errors":[null,{"code":%q,"message":"secret"},null,null,null]}`, emptyResult, emptyResult, code)))
+					return
+				}
+				fmt.Fprint(w, wireResult("batch", fmt.Sprintf(`{"step_results":[%s,%s,%s,%s,null],"step_errors":[null,null,null,null,null]}`, emptyResult, emptyResult, emptyResult, emptyResult)))
+			})
+			if _, err := batchClient.Batch(context.Background(), []Statement{{SQL: "INSERT INTO x VALUES (1)"}}); err != nil || calls != 2 {
+				t.Fatalf("Batch did not recover from %s: calls=%d err=%v", code, calls, err)
+			}
+		})
+	}
+	calls := 0
+	client := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		fmt.Fprint(w, wireResult("batch", fmt.Sprintf(`{"step_results":[%s,null],"step_errors":[null,{"code":"SQLITE_CONSTRAINT","message":"secret value"}]}`, emptyResult)))
+	})
+	_, err := client.Execute(context.Background(), Statement{SQL: "INSERT INTO x VALUES (1)"})
+	if err == nil || calls != 1 || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("non-busy SQL error retried or leaked detail: calls=%d err=%v", calls, err)
+	}
+}
+
+func TestRetriesHTTPStatusRespectingIdempotency(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		calls := 0
+		client := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			if calls == 1 {
+				http.Error(w, "transient overload secret", status)
+				return
+			}
+			fmt.Fprint(w, wireResult("execute", emptyResult))
+		})
+		if _, err := client.Execute(context.Background(), Statement{SQL: "UPDATE api_keys SET last_used_at=1"}); err != nil || calls != 2 {
+			t.Fatalf("HTTP %d write was not retried: calls=%d err=%v", status, calls, err)
+		}
+	}
+	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout} {
+		readCalls := 0
+		readClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+			readCalls++
+			if readCalls == 1 {
+				http.Error(w, "gateway hiccup", status)
+				return
+			}
+			fmt.Fprint(w, wireResult("execute", emptyResult))
+		})
+		if _, err := readClient.Execute(context.Background(), Statement{SQL: "SELECT 1", WantRows: true}); err != nil || readCalls != 2 {
+			t.Fatalf("HTTP %d read was not retried: calls=%d err=%v", status, readCalls, err)
+		}
+		writeCalls := 0
+		writeClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+			writeCalls++
+			http.Error(w, "secret gateway body", status)
+		})
+		_, err := writeClient.Execute(context.Background(), Statement{SQL: "INSERT INTO mcp_rate_limits VALUES (1)"})
+		if err == nil || writeCalls != 1 || err.Error() != fmt.Sprintf("Turso HTTP status %d", status) {
+			t.Fatalf("HTTP %d write must not retry or leak body: calls=%d err=%v", status, writeCalls, err)
+		}
+		dryRunCalls := 0
+		dryRunClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+			dryRunCalls++
+			if dryRunCalls == 1 {
+				http.Error(w, "gateway hiccup", status)
+				return
+			}
+			fmt.Fprint(w, wireResult("batch", fmt.Sprintf(`{"step_results":[%s,%s,%s,%s,null],"step_errors":[null,null,null,null,null]}`, emptyResult, emptyResult, emptyResult, emptyResult)))
+		})
+		if _, err := dryRunClient.DryRunBatch(context.Background(), []Statement{{SQL: "UPDATE x SET y=1"}}); err != nil || dryRunCalls != 2 {
+			t.Fatalf("HTTP %d dry run was not retried: calls=%d err=%v", status, dryRunCalls, err)
+		}
+	}
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError} {
+		calls := 0
+		client := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			http.Error(w, "secret error", status)
+		})
+		_, err := client.Execute(context.Background(), Statement{SQL: "SELECT 1", WantRows: true})
+		if err == nil || calls != 1 || err.Error() != fmt.Sprintf("Turso HTTP status %d", status) {
+			t.Fatalf("HTTP %d must not retry: calls=%d err=%v", status, calls, err)
+		}
+	}
+}
+
+func TestRetriesTransientEOFOnlyForReadOnlyQueries(t *testing.T) {
+	var readCalls atomic.Int32
+	readClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if readCalls.Add(1) == 1 {
+			if hj, ok := w.(http.Hijacker); ok {
+				conn, _, err := hj.Hijack()
+				if err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		fmt.Fprint(w, wireResult("execute", emptyResult))
+	})
+	if _, err := readClient.Execute(context.Background(), Statement{SQL: "SELECT 1", WantRows: true}); err != nil || readCalls.Load() != 2 {
+		t.Fatalf("read query did not recover from abrupt EOF: calls=%d err=%v", readCalls.Load(), err)
+	}
+	var writeCalls atomic.Int32
+	writeClient := newFastRetryClient(t, func(w http.ResponseWriter, r *http.Request) {
+		writeCalls.Add(1)
+		if hj, ok := w.(http.Hijacker); ok {
+			conn, _, err := hj.Hijack()
+			if err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	})
+	if _, err := writeClient.Execute(context.Background(), Statement{SQL: "INSERT INTO private_request_logs VALUES (1)"}); err == nil || writeCalls.Load() != 1 {
+		t.Fatalf("write query retried after abrupt EOF: calls=%d err=%v", writeCalls.Load(), err)
+	}
+}
+
+func TestRetryStopsOnContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		cancel()
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	})
+	client.baseBackoff = 5 * time.Second
+	start := time.Now()
+	_, err := client.Execute(ctx, Statement{SQL: "SELECT 1", WantRows: true})
+	if !errors.Is(err, context.Canceled) && err == nil {
+		t.Fatalf("expected error on canceled context, got %v", err)
+	}
+	if calls.Load() != 1 || time.Since(start) > time.Second {
+		t.Fatalf("retry did not stop promptly on cancel: calls=%d elapsed=%v err=%v", calls.Load(), time.Since(start), err)
 	}
 }

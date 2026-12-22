@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -40,6 +41,7 @@ func (s *Service) XRPCHandler(verifier xrpc.Verifier) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		project, err := s.ResolveTenant(r)
 		if err != nil {
+			slog.Error("MCP XRPC tenant routing failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			mcpXRPCFailure(w, 503, "ServiceUnavailable", "Tenant routing unavailable")
 			return
 		}
@@ -49,6 +51,7 @@ func (s *Service) XRPCHandler(verifier xrpc.Verifier) (http.Handler, error) {
 		}
 		allowed, err := s.AllowIngress(r)
 		if err != nil {
+			slog.Error("MCP XRPC ingress rate limit failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			mcpXRPCFailure(w, 503, "ServiceUnavailable", "Rate limiting unavailable")
 			return
 		}
@@ -89,11 +92,12 @@ func (s *Service) invokeXRPC(ctx context.Context, verified xrpc.Principal, op xr
 		var err error
 		ctx, err = s.config.ProjectContext(ctx, tenant.project)
 		if err != nil {
-			return xrpc.Result{}, err
+			return xrpc.Result{}, &xrpc.Error{Status: 503, Code: "ServiceUnavailable", Message: projectContextFailure(tenant.project.ID, err)}
 		}
 	}
 	snapshot, err := s.store.Snapshot(ctx, tenant.project.ID)
 	if err != nil {
+		slog.Error("MCP XRPC catalog snapshot failed", "project_id", tenant.project.ID, "operation", op.NSID, "error", err)
 		return xrpc.Result{}, err
 	}
 	params := rpcParams{Arguments: input.Body}
