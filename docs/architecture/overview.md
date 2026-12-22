@@ -1,6 +1,6 @@
 # Architecture Overview
 
-MyContextProtocol runs as one Vercel project with a Next.js dashboard and four Go HTTP services. `main` deploys to Production; feature branches deploy to isolated Previews. The Swift CLI remains a supported native client.
+MyContextProtocol runs as one Vercel project with a Next.js dashboard and four Go HTTP services. `main` deploys to Production; feature branches deploy to isolated Previews. The Go CLI (`myctx`) is the active native client.
 
 - `apps/web` serves the Next.js dashboard and same-origin API forwarding through server-only service bindings.
 - `services/go/cmd/identity` handles GitHub login, sessions and App installation callbacks.
@@ -8,7 +8,7 @@ MyContextProtocol runs as one Vercel project with a Next.js dashboard and four G
 - `services/go/cmd/mcp` serves tenant-bound MCP and OAuth/PKCE.
 - `services/go/cmd/sync` handles signed webhooks and bounded repository compilation.
 - `services/go/cmd/migrate` and `cmd/import` provide explicit schema and verified snapshot operations.
-- `apps/context` contains the Swift MyContextCLI (`myctx`).
+- `apps/context` contains the Go MyContextCLI (`myctx`).
 - `packages/mycontext-web-client` contains shared TypeScript contracts; `packages/mycontext-api-contract` documents the management API.
 
 ```mermaid
@@ -17,7 +17,7 @@ flowchart TD
   Web --> Identity[Go identity]
   Web --> Control[Go control]
   Web --> Sync[Go sync]
-  CLI[Swift CLI] -->|account API| Web
+  CLI[Go CLI] -->|account API| Web
   Client[MCP clients] -->|tenant host| MCP[Go MCP and OAuth]
   Identity --> DB[(Turso)]
   Control --> DB

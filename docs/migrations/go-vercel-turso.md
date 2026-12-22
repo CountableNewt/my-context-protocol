@@ -1,6 +1,6 @@
 # Go, Vercel, and Turso migration
 
-Requested and cut over on 2026-11-22. Production now runs on the single Vercel Hobby project and Turso Developer; all Railway compute is retired with storage and backups retained. The retired Swift gateway and Railway tooling were subsequently removed from the working tree; Git history retains them. Railway services were deleted and the owner scheduled whole-project deletion within 48 hours on 2026-11-22. The dated preparation entries below are historical; the final evidence section records the completed acceptance and rollback checks.
+Requested and cut over on 2026-11-22. Production cut over to the single Vercel project (originally Hobby; team upgraded to Vercel Pro on 2026-12-12, with Web Analytics enabled and Speed Insights disabled/canceled on 2026-12-12) and Turso Developer; all Railway compute is retired with storage and backups retained. The retired Swift gateway and Railway tooling were subsequently removed from the working tree; Git history retains them. Railway services were deleted and the owner scheduled whole-project deletion within 48 hours on 2026-11-22. The dated preparation entries below are historical; the final evidence section records the completed acceptance and rollback checks.
 
 ## Final production cutover and recovery evidence
 
@@ -16,14 +16,14 @@ At **2026-11-22 22:18 UTC**, all six Railway Development/Production Web, Gateway
 
 After Railway removal, public checks returned dashboard HTTP 200, API health HTTP 200, authenticated-project routes HTTP 401 on both `/api/projects` and legacy `/projects`, custom MCP metadata HTTP 200 and MCP HTTP 401, all served by Vercel. The approved temporary Railway SSH registration was removed and independently confirmed absent; the temporary production credential file was deleted and confirmed absent. Private backup/recovery artifacts remain protected.
 
-The retired Swift gateway source, its manual check command and completed PostgreSQL migration tooling were removed after cutover; they remain available in Git history. Current recovery uses the [Go snapshot workflow](../../services/go/snapshotimport/README.md). Default CI retains Go format/vet/race/build (including snapshot and migration tests), frontend checks and Swift CLI format/test/build. The required GitHub check name remains Test and build. Final active CI must pass on the PR head before merge. The Vercel project remains Hobby; the owner's explicit Turso Developer choice supersedes the initial Free-tier target.
+The retired Swift gateway source, its manual check command and completed PostgreSQL migration tooling were removed after cutover; they remain available in Git history. Current recovery uses the [Go snapshot workflow](../../services/go/snapshotimport/README.md). Active CI runs Go format/vet/race/build (including snapshot and migration tests), frontend checks and Go CLI format/vet/race/test/build in one Linux job (replacing the earlier Swift CLI checks). The required GitHub check name remains Test and build. Final active CI must pass on the PR head before merge. At cutover the Vercel project remained Hobby while the owner's explicit Turso Developer choice superseded the initial Free-tier target; the team subsequently upgraded to Vercel Pro on 2026-12-12.
 
 ## Target
 
-- One Vercel Hobby project, Git integration, `main` production, all other branches previews. No separate dev/prod projects.
+- One Vercel project, Git integration, `main` production, all other branches previews. No separate dev/prod projects. (Originally migrated on Vercel Hobby; team upgraded to Vercel Pro on 2026-12-12.)
 - Next.js dashboard with Turbopack (already enabled for development and builds).
 - Go HTTP services: identity, control API, MCP runtime, repository sync, and bounded maintenance requests.
-- Turso Developer for now: owner upgraded on 2026-11-22 and explicitly chose to remain there. Production and preview credentials stay isolated. The original Free-tier target is deferred; Vercel remains Hobby.
+- Turso Developer for now: owner upgraded on 2026-11-22 and explicitly chose to remain there. Production and preview credentials stay isolated. The original Free-tier target is deferred.
 - Full access for every account: no Pro tier, payment gates, project-count restrictions, webhook restrictions, or subscription reconciliation.
 - Stop Railway compute only after verified data migration, production acceptance, and a restore rehearsal. Preserve backups through cutover.
 
@@ -33,7 +33,7 @@ Vercel Services and Go runtime are currently beta and available on all plans. Se
 
 Bindings are runtime-only: do not bake them into `next.config.ts` rewrites. Browser requests stay same-origin. Preserve Next.js auth handlers that forward cookies and one-time OAuth redirects; ensure they call the identity service, never recurse through the public route.
 
-Turso Free currently includes 100 databases, 5 GB storage, 500 million monthly rows read, and 10 million monthly rows written. Preview retention and cleanup must keep the account below those shared limits. Vercel Hobby is for personal/non-commercial usage; the owner confirmed that usage on 2026-11-22. Vercel paid plans and add-ons remain outside the authorized scope; the owner later selected Turso Developer as recorded below.
+Turso Free currently includes 100 databases, 5 GB storage, 500 million monthly rows read, and 10 million monthly rows written. Preview retention and cleanup must keep the account below those shared limits. Vercel Hobby is for personal/non-commercial usage; the owner confirmed that usage on 2026-11-22. Vercel paid plans and add-ons were outside the initial 2026-11-22 migration scope (the team later upgraded to Vercel Pro on 2026-12-12); the owner selected Turso Developer as recorded below.
 
 Sources: [Services](https://vercel.com/docs/services), [Go runtime](https://vercel.com/docs/functions/runtimes/go), [bindings](https://vercel.com/docs/services/bindings), [Hobby](https://vercel.com/docs/plans/hobby), [Turso pricing](https://turso.tech/pricing).
 
