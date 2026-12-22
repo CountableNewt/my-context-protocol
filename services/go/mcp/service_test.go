@@ -1,11 +1,15 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/CountableNewt/my-context-protocol/services/go/requestlog"
+	"github.com/CountableNewt/my-context-protocol/services/go/xrpc"
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -519,5 +523,184 @@ func TestLegacyCatalogLimitDoesNotReportUndeliveredSkills(t *testing.T) {
 	}
 	if delivered != 1 || surfaced != 1 {
 		t.Fatalf("reported delivery beyond returned catalog: %d %d", delivered, surfaced)
+	}
+}
+
+type failingStore struct {
+	Store
+	hostErr error
+	rateErr error
+	authErr error
+	revErr  error
+}
+
+func (f *failingStore) HostProject(ctx context.Context, host, base string) (*Project, error) {
+	if f.hostErr != nil {
+		return nil, f.hostErr
+	}
+	return f.Store.HostProject(ctx, host, base)
+}
+func (f *failingStore) RateLimit(ctx context.Context, bucket string, limit int, now time.Time) (bool, error) {
+	if f.rateErr != nil {
+		return false, f.rateErr
+	}
+	return f.Store.RateLimit(ctx, bucket, limit, now)
+}
+func (f *failingStore) Authenticate(ctx context.Context, raw string, oauth bool, now time.Time) (Principal, error) {
+	if f.authErr != nil {
+		return Principal{}, f.authErr
+	}
+	return f.Store.Authenticate(ctx, raw, oauth, now)
+}
+func (f *failingStore) Revision(ctx context.Context, project string) (int64, error) {
+	if f.revErr != nil {
+		return 0, f.revErr
+	}
+	return f.Store.Revision(ctx, project)
+}
+
+func TestService503PathsLogStructuredErrorsWithoutSecrets(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	const secretBearer = "super-secret-bearer-token-12345"
+	const secretAPIKey = "super-secret-api-key-67890"
+
+	cases := []struct {
+		name         string
+		setup        func(*Service, *failingStore)
+		request      func() *http.Request
+		wantBody     string
+		wantLogMatch string
+	}{
+		{
+			name:         "root resolve tenant",
+			setup:        func(_ *Service, fs *failingStore) { fs.hostErr = errors.New("turso host lookup failed") },
+			request:      func() *http.Request { return httptest.NewRequest("GET", "https://tenant.mcp.example.com/", nil) },
+			wantBody:     "Tenant routing unavailable",
+			wantLogMatch: "turso host lookup failed",
+		},
+		{
+			name:  "mcp resolve tenant",
+			setup: func(_ *Service, fs *failingStore) { fs.hostErr = errors.New("turso mcp host failed") },
+			request: func() *http.Request {
+				return httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+			},
+			wantBody:     "Tenant routing unavailable",
+			wantLogMatch: "turso mcp host failed",
+		},
+		{
+			name: "mcp rate limit",
+			setup: func(s *Service, fs *failingStore) {
+				s.config.RateLimitPerMinute = 60
+				fs.rateErr = errors.New("rate limit busy")
+			},
+			request: func() *http.Request {
+				return httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+			},
+			wantBody:     "Rate limiting unavailable",
+			wantLogMatch: "rate limit busy",
+		},
+		{
+			name:  "mcp authenticate backend error",
+			setup: func(_ *Service, fs *failingStore) { fs.authErr = errors.New("auth db unavailable") },
+			request: func() *http.Request {
+				req := httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+				req.Header.Set("Authorization", "Bearer "+secretBearer)
+				req.Header.Set("X-API-Key", secretAPIKey)
+				return req
+			},
+			wantBody:     "Credential service unavailable",
+			wantLogMatch: "auth db unavailable",
+		},
+		{
+			name: "mcp project context generic",
+			setup: func(s *Service, _ *failingStore) {
+				s.config.ProjectContext = func(context.Context, Project) (context.Context, error) {
+					return nil, errors.New("raw pds failure")
+				}
+			},
+			request: func() *http.Request {
+				req := httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+				req.Header.Set("X-API-Key", "test-key")
+				return req
+			},
+			wantBody:     projectUnavailable,
+			wantLogMatch: "raw pds failure",
+		},
+		{
+			name: "mcp project context classified",
+			setup: func(s *Service, _ *failingStore) {
+				s.config.ProjectContext = func(context.Context, Project) (context.Context, error) {
+					return nil, &ProjectContextError{Message: "Reconnect ATProto in dashboard", Err: errors.New("oauth token expired")}
+				}
+			},
+			request: func() *http.Request {
+				req := httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+				req.Header.Set("X-API-Key", "test-key")
+				return req
+			},
+			wantBody:     "Reconnect ATProto in dashboard",
+			wantLogMatch: "oauth token expired",
+		},
+		{
+			name:  "mcp catalog revision",
+			setup: func(_ *Service, fs *failingStore) { fs.revErr = errors.New("revision query timeout") },
+			request: func() *http.Request {
+				req := httptest.NewRequest("POST", "https://tenant.mcp.example.com/mcp", strings.NewReader(`{}`))
+				req.Header.Set("X-API-Key", "test-key")
+				return req
+			},
+			wantBody:     "Catalog revision unavailable",
+			wantLogMatch: "revision query timeout",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logs.Reset()
+			service, base, _ := fixture(t)
+			fs := &failingStore{Store: base}
+			service.store = fs
+			tc.setup(service, fs)
+			w := httptest.NewRecorder()
+			service.ServeHTTP(w, tc.request())
+			if w.Code != 503 || !strings.Contains(w.Body.String(), tc.wantBody) {
+				t.Fatalf("expected 503 with %q, got %d %q", tc.wantBody, w.Code, w.Body.String())
+			}
+			logged := logs.String()
+			if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, tc.wantLogMatch) {
+				t.Fatalf("missing structured error log containing %q: %s", tc.wantLogMatch, logged)
+			}
+			if strings.Contains(logged, secretBearer) || strings.Contains(logged, secretAPIKey) || strings.Contains(logged, "test-key") {
+				t.Fatalf("secret credential leaked into logs: %s", logged)
+			}
+		})
+	}
+
+	// Verify XRPC 503 ProjectContext path logs and returns client-safe error.
+	logs.Reset()
+	service, _, _ := fixture(t)
+	service.config.ProjectContext = func(context.Context, Project) (context.Context, error) {
+		return nil, &ProjectContextError{Message: "Project records failed audit", Err: errors.New("audit root mismatch")}
+	}
+	api, err := service.XRPCHandler(xrpc.VerifierFunc(func(context.Context, *http.Request) (xrpc.Principal, error) {
+		return xrpc.Principal{AccountID: accountID, DID: "did:plc:owner", Scopes: map[string]bool{"rpc:" + xrpc.Namespace + "agent.resolveContext": true}}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "https://tenant.mcp.example.com/xrpc/"+xrpc.Namespace+"agent.resolveContext", strings.NewReader(`{"request":"Deployment"}`))
+	req.Header.Set("Authorization", "Bearer "+secretBearer)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	api.ServeHTTP(w, req)
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "Project records failed audit") {
+		t.Fatalf("XRPC project context failure mismatch: %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(logs.String(), "audit root mismatch") || strings.Contains(logs.String(), secretBearer) {
+		t.Fatalf("XRPC project context log invalid: %s", logs.String())
 	}
 }

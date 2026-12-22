@@ -17,6 +17,8 @@ type Service struct {
 	Accounts  *ataccount.Manager
 	Hydrate   func(context.Context, string, string) error
 	WorkLimit int
+	// reconcile replaces Reconcile in tests that simulate owner PDS failures.
+	reconcile func(context.Context, string, string) error
 }
 
 func (s *Service) WithEngine(ctx context.Context, account string, apply func(context.Context, string, *domainrecords.Engine) error) error {

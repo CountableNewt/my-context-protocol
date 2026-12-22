@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/CountableNewt/my-context-protocol/services/go/ataccount"
 	"github.com/CountableNewt/my-context-protocol/services/go/atplatform"
+	"github.com/CountableNewt/my-context-protocol/services/go/domainrecords"
 	"github.com/CountableNewt/my-context-protocol/services/go/identity"
 	"github.com/CountableNewt/my-context-protocol/services/go/mcp"
 	"github.com/CountableNewt/my-context-protocol/services/go/oauth"
@@ -66,7 +69,8 @@ func main() {
 	config := mcp.Config{Path: mcpPath, BaseDomain: os.Getenv("SAAS_MCP_BASE_DOMAIN"), RequireTenantHost: production || flag("REQUIRE_MCP_TENANT_HOST"), TrustForwardedHost: flag("MCP_TRUST_X_FORWARDED_HOST"), TrustVercelClientIP: os.Getenv("VERCEL") == "1", AllowedOrigins: origins, FrontendOrigin: frontend, OAuthEnabled: flag("MCP_OAUTH_ENABLED"), RateLimitPerMinute: limit}
 	if platform != nil {
 		config.ProjectContext = func(ctx context.Context, project mcp.Project) (context.Context, error) {
-			return platform.Records.Scope(ctx, project.AccountID, project.ID)
+			scoped, err := platform.Records.ScopeServing(ctx, project.AccountID, project.ID)
+			return scoped, explainProjectContext(err)
 		}
 	}
 	handler, err := mcp.New(config, store)
@@ -125,21 +129,11 @@ func main() {
 			log.Fatal(e)
 		}
 	}
-	var public http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if oauthHandler != nil && oauth.Handles(r.URL.Path) {
-			if allowed, e := handler.AllowIngress(r); e != nil {
-				http.Error(w, "Rate limiting unavailable", 503)
-				return
-			} else if !allowed {
-				w.Header().Set("Retry-After", "60")
-				http.Error(w, "Rate limited", 429)
-				return
-			}
-			oauthHandler.ServeHTTP(w, r)
-			return
-		}
-		handler.ServeHTTP(w, r)
-	})
+	var oauthServe http.Handler
+	if oauthHandler != nil {
+		oauthServe = oauthHandler
+	}
+	public := newPublicHandler(handler, oauthServe)
 	verifier, err := xrpcauth.FromEnvironment(db, os.Getenv)
 	if err != nil {
 		log.Fatal(err)
@@ -155,6 +149,48 @@ func main() {
 	if port == "" {
 		port = "8082"
 	}
-	server := &http.Server{Addr: ":" + port, Handler: public, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second}
+	// Keep IdleTimeout above Go http.DefaultTransport's 90s IdleConnTimeout to
+	// avoid keep-alive close races with Vercel's local Go reverse proxy, and keep
+	// WriteTimeout above ATProto's 70s session timeout.
+	server := &http.Server{Addr: ":" + port, Handler: public, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 75 * time.Second, IdleTimeout: 120 * time.Second}
 	log.Fatal(server.ListenAndServe())
+}
+
+func newPublicHandler(handler *mcp.Service, oauthHandler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if oauthHandler != nil && oauth.Handles(r.URL.Path) {
+			if allowed, e := handler.AllowIngress(r); e != nil {
+				slog.Error("MCP OAuth ingress rate limit failed", "method", r.Method, "path", r.URL.Path, "error", e)
+				http.Error(w, "Rate limiting unavailable", 503)
+				return
+			} else if !allowed {
+				w.Header().Set("Retry-After", "60")
+				http.Error(w, "Rate limited", 429)
+				return
+			}
+			oauthHandler.ServeHTTP(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+}
+
+// explainProjectContext gives owner-actionable failures a client-safe message.
+// Transient PDS failures are already served read-only by ScopeServing.
+func explainProjectContext(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ataccount.ErrReconnect):
+		return &mcp.ProjectContextError{Message: "Project owner's ATProto authorization must be renewed: reconnect ATProto in the dashboard", Err: err}
+	case errors.Is(err, ataccount.ErrBusy):
+		return &mcp.ProjectContextError{Message: "Project owner's ATProto session is busy; retry shortly", Err: err}
+	case errors.Is(err, domainrecords.ErrAuditInvalid):
+		return &mcp.ProjectContextError{Message: "Project records failed audit: repair them from the dashboard", Err: err}
+	case errors.Is(err, domainrecords.ErrHydrationRequired):
+		return &mcp.ProjectContextError{Message: "Project release is still activating; retry shortly", Err: err}
+	case errors.Is(err, domainrecords.ErrConsent):
+		return &mcp.ProjectContextError{Message: "Project storage consent must be renewed in the dashboard", Err: err}
+	}
+	return err
 }
