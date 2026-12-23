@@ -74,8 +74,8 @@ export function TangledAutomaticSync({ projectId, repoOwner, repoName }: { proje
 
   const registered = status.data?.enabled === true && state === "registered";
   const settings = `https://tangled.org/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/settings`;
-  return <section className="space-y-3 rounded-md border p-4" aria-label="Tangled automatic sync">
-    <h3 className="font-medium">Automatic Sync</h3>
+  return <section className="space-y-2.5 border-t border-border/45 pt-4" aria-label="Tangled automatic sync">
+    <h3 className="text-sm font-medium">Automatic Sync</h3>
     {status.isPending ? <p role="status" className="text-muted-foreground text-sm">Checking automatic sync…</p> : status.isError ? <>
       <p role="alert" className="text-sm">Could not check automatic sync. Your repository remains connected.</p>
       <Button variant="outline" onClick={() => status.refetch()}>Retry Status Check</Button>

@@ -1,14 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { subscribeToToasts, type ToastItem } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
-function toastClassName(variant: ToastItem["variant"]) {
+function toastAccentClasses(variant: ToastItem["variant"]) {
   if (variant === "error") {
-    return "border-destructive/40 bg-destructive text-white";
+    return {
+      container: "border-destructive/40 text-foreground",
+      dot: "bg-destructive shadow-[0_0_8px_var(--destructive)]",
+    };
   }
 
-  return "border-emerald-500/40 bg-emerald-600 text-white";
+  return {
+    container: "border-brand-border text-foreground",
+    dot: "bg-brand shadow-[0_0_8px_var(--brand)]",
+  };
 }
 
 export function Toaster() {
@@ -26,16 +34,27 @@ export function Toaster() {
       aria-label="Notifications"
       role="region"
     >
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          role="status"
-          aria-live={toast.variant === "error" ? "assertive" : "polite"}
-          className={`rounded-lg border px-3 py-2 text-sm shadow-lg ${toastClassName(toast.variant)}`}
-        >
-          {toast.message}
-        </div>
-      ))}
+      {toasts.map((toast) => {
+        const accent = toastAccentClasses(toast.variant);
+        return (
+          <div
+            key={toast.id}
+            role="status"
+            aria-live={toast.variant === "error" ? "assertive" : "polite"}
+            className={cn(
+              "pointer-events-auto flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium",
+              glassSurfaceClasses("elevated"),
+              accent.container
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn("size-2 shrink-0 rounded-full", accent.dot)}
+            />
+            <span className="min-w-0 flex-1">{toast.message}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

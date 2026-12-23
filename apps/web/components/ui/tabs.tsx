@@ -28,7 +28,8 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        default:
+          "border border-border/60 bg-foreground/[0.04] dark:bg-white/[0.04]",
         line: "gap-1 bg-transparent",
       },
     },
@@ -59,11 +60,10 @@ function TabsList({
         data-slot="tabs-indicator"
         renderBeforeHydration
         className={cn(
-          "pointer-events-none absolute z-0 rounded-md bg-background",
-          "shadow-md ring-1 ring-border/70",
+          "pointer-events-none absolute z-0 rounded-md border border-glass-border-strong bg-card/90 supports-backdrop-filter:bg-glass-default supports-backdrop-filter:backdrop-blur-md",
+          "shadow-[var(--glass-specular),var(--glass-shadow-subtle)]",
           "left-[var(--active-tab-left)] top-[var(--active-tab-top)] h-[var(--active-tab-height)] w-[var(--active-tab-width)]",
           "transition-[left,top,width,height] duration-200 ease-out motion-reduce:transition-none",
-          "dark:bg-card dark:shadow-lg dark:ring-border/55",
           "group-data-[variant=line]/tabs-list:hidden"
         )}
       />
@@ -81,7 +81,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent",
         "group-data-[variant=default]/tabs-list:data-active:bg-transparent dark:group-data-[variant=default]/tabs-list:data-active:bg-transparent dark:group-data-[variant=default]/tabs-list:data-active:border-transparent",
         "data-active:text-foreground dark:data-active:text-foreground",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
+        "after:absolute after:bg-brand after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
         className
       )}
       {...props}

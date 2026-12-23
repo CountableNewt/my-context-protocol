@@ -21,8 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import dynamic from "next/dynamic";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -69,6 +71,35 @@ const INNER_CONTROL_REVIEW_WARNING =
 const EXPOSURE_TYPES = ["tool", "resource", "prompt"] as const;
 const RISK_LEVELS = ["low", "medium", "high"] as const;
 const SKILL_STATUSES = ["ready", "needs_review", "not_publishable"] as const;
+
+type SkillEditorTab = "general" | "routing" | "runtime";
+
+function tabForMcpField(field: McpMetadataFieldId): SkillEditorTab {
+  switch (field) {
+    case "use_when":
+    case "avoid_when":
+    case "failure_modes":
+    case "invoke_first":
+      return "routing";
+    case "schema_json":
+      return "runtime";
+    default:
+      return "general";
+  }
+}
+
+function TabStatusDot({ status }: { status: "error" | "warning" | null }) {
+  if (!status) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-1.5 shrink-0 rounded-full",
+        status === "error" ? "bg-destructive" : "bg-amber-500",
+      )}
+    />
+  );
+}
 
 /** e.g. `needs_review` → "Needs Review", `tool` → "Tool" */
 function selectOptionTitleCase(value: string): string {
@@ -205,6 +236,9 @@ function SkillEditorRow({
   const [serverIssues, setServerIssues] = useState<McpMetadataIssue[]>([]);
   /** When false and body is valid non-empty, show rendered markdown; click or focus opens the editor. */
   const [skillBodyEditing, setSkillBodyEditing] = useState(false);
+  const [activeTab, setActiveTab] = useState<SkillEditorTab>(() =>
+    scrollToFieldOnOpen ? tabForMcpField(scrollToFieldOnOpen) : "general"
+  );
   const skillBodyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const liveIssues = useMemo(
@@ -246,6 +280,7 @@ function SkillEditorRow({
     setRuntimeDirty(false);
     setServerIssues([]);
     setSkillBodyEditing(false);
+    setActiveTab("general");
   }, [skill]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -364,25 +399,32 @@ function SkillEditorRow({
 
   useEffect(() => {
     if (scrollOpenedSkillRef.current === skill.id) return;
-    if (liveIssues.length === 0) return;
+    if (liveIssues.length === 0 || scrollToFieldOnOpen) return;
     scrollOpenedSkillRef.current = skill.id;
     const first = liveIssues.find((i) => i.field !== "_form")?.field;
     if (!first) return;
-    const el = document.getElementById(mcpMetadataFieldAnchorId(skill.id, first));
-    if (!el) return;
+    const neededTab = tabForMcpField(first);
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- switch inner tab to reveal first validation error on open */
+    setActiveTab(neededTab);
     requestAnimationFrame(() => {
-      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      requestAnimationFrame(() => {
+        const el = document.getElementById(mcpMetadataFieldAnchorId(skill.id, first));
+        el?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      });
     });
-  }, [skill.id, liveIssues]);
+  }, [skill.id, liveIssues, scrollToFieldOnOpen]);
 
   useEffect(() => {
     if (serverIssues.length === 0) return;
     const first = serverIssues.find((i) => i.field !== "_form")?.field;
     if (!first) return;
-    const el = document.getElementById(mcpMetadataFieldAnchorId(skill.id, first));
-    if (!el) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- switch inner tab to reveal server validation error */
+    setActiveTab(tabForMcpField(first));
     requestAnimationFrame(() => {
-      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      requestAnimationFrame(() => {
+        const el = document.getElementById(mcpMetadataFieldAnchorId(skill.id, first));
+        el?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      });
     });
   }, [serverIssues, skill.id]);
 
@@ -394,15 +436,17 @@ function SkillEditorRow({
     }
     const token = `${skill.id}:${scrollToFieldOnOpen}`;
     if (pendingScrollTokenRef.current === token) return;
-    pendingScrollTokenRef.current = token;
     const field = scrollToFieldOnOpen;
+    const neededTab = tabForMcpField(field);
+    if (activeTab !== neededTab) {
+      // Switch to the target field's tab first so its panel mounts before focusing.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot deep-link tab switch before scroll/focus
+      setActiveTab(neededTab);
+      return;
+    }
+    pendingScrollTokenRef.current = token;
 
     if (field === "skill_body") {
-      // Editing mode is opened in response to a deep-link request that the
-      // pendingScrollTokenRef ensures fires exactly once per token. Updating
-      // local state here is the correct response — there is no external
-      // system to sync with.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot deep-link response, guarded by pendingScrollTokenRef
       setSkillBodyEditing(true);
     }
 
@@ -424,632 +468,697 @@ function SkillEditorRow({
         requestAnimationFrame(run);
       });
     }
-  }, [skill.id, scrollToFieldOnOpen, onConsumedScrollToField]);
+  }, [skill.id, scrollToFieldOnOpen, activeTab, onConsumedScrollToField]);
 
-  const headerBar = (
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <div>
-        <p className="font-medium">{skill.name}</p>
-        <p className="text-muted-foreground font-mono text-xs break-all">{skill.path}</p>
+  function tabStatus(tab: SkillEditorTab): "error" | "warning" | null {
+    const fields: McpMetadataFieldId[] =
+      tab === "general"
+        ? ["exposure_type", "risk_level", "status", "summary", "skill_body"]
+        : tab === "routing"
+          ? ["use_when", "avoid_when", "failure_modes", "invoke_first"]
+          : ["schema_json"];
+    if (fields.some((f) => fieldInvalid(f))) return "error";
+    if (
+      fields.some((f) => highlightReviewField(f)) ||
+      (tab === "runtime" && skill.clarification_required)
+    ) {
+      return "warning";
+    }
+    return null;
+  }
+
+  return (
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => {
+        if (value === "general" || value === "routing" || value === "runtime") {
+          setActiveTab(value);
+        }
+      }}
+      className={glassSurfaceClasses(
+        "subtle",
+        "flex min-h-0 flex-1 flex-col gap-0 overflow-hidden rounded-xl",
+      )}
+    >
+      <div className="shrink-0 space-y-3 border-b border-border/45 px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-medium leading-snug">{skill.name}</p>
+          <p className="text-muted-foreground font-mono text-xs break-all">
+            {skill.path}
+          </p>
+        </div>
+        <TabsList>
+          <TabsTrigger value="general" className="px-3">
+            General &amp; Body
+            <TabStatusDot status={tabStatus("general")} />
+          </TabsTrigger>
+          <TabsTrigger value="routing" className="px-3">
+            Routing
+            <TabStatusDot status={tabStatus("routing")} />
+          </TabsTrigger>
+          <TabsTrigger value="runtime" className="px-3">
+            Runtime &amp; Schema
+            <TabStatusDot status={tabStatus("runtime")} />
+          </TabsTrigger>
+        </TabsList>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {onCancel ? (
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [-ms-overflow-style:auto] [scrollbar-gutter:stable]">
+        {reviewFieldSet.size > 0 ? (
+          <p
+            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100"
+            role="note"
+          >
+            <span className="font-medium">MCP review suggested.</span> Amber outlines highlight fields with warnings.
+          </p>
+        ) : null}
+        {displayIssues.length > 0 ? (
+          <div
+            role="alert"
+            aria-live="polite"
+            className={cn(FIELD_ERROR_SURFACE, "space-y-2 text-sm text-destructive")}
+          >
+            <p className="font-medium">
+              {serverIssues.length > 0
+                ? "Couldn't save MCP metadata"
+                : "Fix these issues before saving"}
+            </p>
+            {summaryMessages.length > 0 ? (
+              <ul className="list-inside list-disc space-y-1 text-xs leading-relaxed text-destructive/90">
+                {summaryMessages.map((msg) => (
+                  <li key={msg}>{msg}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs leading-relaxed text-destructive/90">
+                Something went wrong. Try again or refresh the page.
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        <TabsContent value="general" className="space-y-4">
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div id={mcpMetadataFieldAnchorId(skill.id, "exposure_type")} className={fieldShellClass("exposure_type")}>
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("exposure_type") && "font-semibold text-destructive",
+                  highlightReviewField("exposure_type") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                MCP exposure
+              </Label>
+              <FieldErrorHint
+                id={`${skill.id}-err-exposure`}
+                message={firstIssueForField(displayIssues, "exposure_type")}
+              />
+              <Select
+                value={exposure}
+                onValueChange={(v) => {
+                  clearFieldIssue("exposure_type");
+                  clearFieldIssue("schema_json");
+                  setExposure(v ?? "tool");
+                }}
+              >
+                <SelectTrigger
+                  className={cn(
+                    "h-9 w-full min-w-0 max-w-full sm:max-w-none",
+                    fieldControlClass("exposure_type")
+                  )}
+                  aria-invalid={fieldInvalid("exposure_type")}
+                  aria-describedby={
+                    firstIssueForField(displayIssues, "exposure_type")
+                      ? `${skill.id}-err-exposure`
+                      : undefined
+                  }
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EXPOSURE_TYPES.map((v) => (
+                    <SelectItem key={v} value={v}>
+                      {selectOptionTitleCase(v)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div id={mcpMetadataFieldAnchorId(skill.id, "risk_level")} className={fieldShellClass("risk_level")}>
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("risk_level") && "font-semibold text-destructive",
+                  highlightReviewField("risk_level") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                Risk level
+              </Label>
+              <FieldErrorHint
+                id={`${skill.id}-err-risk`}
+                message={firstIssueForField(displayIssues, "risk_level")}
+              />
+              <Select
+                value={risk}
+                onValueChange={(v) => {
+                  clearFieldIssue("risk_level");
+                  setRisk(v ?? "low");
+                }}
+              >
+                <SelectTrigger
+                  className={cn(
+                    "h-9 w-full min-w-0 max-w-full sm:max-w-none",
+                    fieldControlClass("risk_level")
+                  )}
+                  aria-invalid={fieldInvalid("risk_level")}
+                  aria-describedby={
+                    firstIssueForField(displayIssues, "risk_level") ? `${skill.id}-err-risk` : undefined
+                  }
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RISK_LEVELS.map((v) => (
+                    <SelectItem key={v} value={v}>
+                      {selectOptionTitleCase(v)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div id={mcpMetadataFieldAnchorId(skill.id, "status")} className={fieldShellClass("status")}>
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("status") && "font-semibold text-destructive",
+                  highlightReviewField("status") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                Publish status
+              </Label>
+              <FieldErrorHint
+                id={`${skill.id}-err-status`}
+                message={firstIssueForField(displayIssues, "status")}
+              />
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  clearFieldIssue("status");
+                  setStatus(v ?? "ready");
+                }}
+              >
+                <SelectTrigger
+                  className={cn(
+                    "h-9 w-full min-w-0 max-w-full sm:max-w-none",
+                    fieldControlClass("status")
+                  )}
+                  aria-invalid={fieldInvalid("status")}
+                  aria-describedby={
+                    firstIssueForField(displayIssues, "status") ? `${skill.id}-err-status` : undefined
+                  }
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SKILL_STATUSES.map((v) => (
+                    <SelectItem key={v} value={v}>
+                      {selectOptionTitleCase(v)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div id={mcpMetadataFieldAnchorId(skill.id, "summary")} className={fieldShellClass("summary")}>
+            <Label
+              className={cn(
+                "text-xs",
+                fieldInvalid("summary") && "font-semibold text-destructive",
+                highlightReviewField("summary") && "font-medium text-amber-900 dark:text-amber-200"
+              )}
+            >
+              Summary
+            </Label>
+            <FieldErrorHint
+              id={`${skill.id}-err-summary`}
+              message={firstIssueForField(displayIssues, "summary")}
+            />
+            <textarea
+              value={summary}
+              onChange={(e) => {
+                clearFieldIssue("summary");
+                setSummary(e.target.value);
+              }}
+              rows={3}
+              placeholder="Short MCP description for this skill"
+              aria-invalid={fieldInvalid("summary")}
+              aria-describedby={
+                firstIssueForField(displayIssues, "summary") ? `${skill.id}-err-summary` : undefined
+              }
+              className={cn(
+                "w-full min-h-[72px] rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm",
+                "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                "outline-none dark:bg-input/30",
+                fieldControlClass("summary")
+              )}
+            />
+          </div>
+
+          <div id={mcpMetadataFieldAnchorId(skill.id, "skill_body")} className={fieldShellClass("skill_body")}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("skill_body") && "font-semibold text-destructive",
+                  highlightReviewField("skill_body") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                Skill body
+              </Label>
+              <span className="text-muted-foreground text-xs">
+                Markdown from SKILL.md served via MCP.
+              </span>
+            </div>
+            <FieldErrorHint
+              id={`${skill.id}-err-skill-body`}
+              message={firstIssueForField(displayIssues, "skill_body")}
+            />
+            {skill.body_diff_unified ? (
+              <details className="rounded-lg border border-border/45 bg-background/35 px-3 py-2">
+                <summary className="cursor-pointer text-xs font-medium">
+                  Body diff vs. prior release
+                  {skill.body_diff_prior_release_id ? (
+                    <span className="text-muted-foreground ml-1 font-mono font-normal">
+                      ({skill.body_diff_prior_release_id.slice(0, 8)}…)
+                    </span>
+                  ) : null}
+                </summary>
+                <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border/50 pt-2 font-mono text-[0.65rem] leading-snug">
+                  {skill.body_diff_unified}
+                </pre>
+              </details>
+            ) : null}
+            {!skill.skill_body?.trim() ? (
+              <p className="text-amber-600/90 dark:text-amber-500/90 text-xs leading-snug">
+                Empty in this release. Re-sync from the repository or paste content here.
+              </p>
+            ) : null}
+            {showSkillBodyPreview ? (
+              <div
+                role="region"
+                tabIndex={0}
+                aria-label="Skill body (markdown). Press Enter to edit source."
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  setSkillBodyEditing(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSkillBodyEditing(true);
+                  }
+                }}
+                className={cn(
+                  "max-h-[min(46vh,24rem)] w-full min-h-[140px] cursor-text overflow-y-auto rounded-lg border border-input bg-background/25 px-3 py-2.5",
+                  "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "dark:bg-input/25",
+                  fieldControlClass("skill_body")
+                )}
+              >
+                <MarkdownPreview markdown={skillBody} />
+                <p className="text-muted-foreground mt-2 border-t border-border/50 pt-2 text-[0.65rem] leading-snug">
+                  Click or press Enter to edit markdown source.
+                </p>
+              </div>
+            ) : (
+              <textarea
+                ref={skillBodyTextareaRef}
+                value={skillBody}
+                onChange={(e) => {
+                  clearFieldIssue("skill_body");
+                  setSkillBody(e.target.value);
+                }}
+                onFocus={() => setSkillBodyEditing(true)}
+                onBlur={() => setSkillBodyEditing(false)}
+                rows={12}
+                aria-invalid={fieldInvalid("skill_body")}
+                aria-describedby={
+                  firstIssueForField(displayIssues, "skill_body") ? `${skill.id}-err-skill-body` : undefined
+                }
+                className={cn(
+                  "max-h-[min(46vh,24rem)] w-full min-h-[140px] resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs leading-relaxed",
+                  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "outline-none dark:bg-input/30",
+                  fieldControlClass("skill_body")
+                )}
+              />
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="routing" className="space-y-4">
+          <div
+            className={cn(
+              "space-y-3 rounded-lg p-3.5",
+              fieldInvalid("use_when") ||
+                fieldInvalid("avoid_when") ||
+                fieldInvalid("failure_modes") ||
+                fieldInvalid("invoke_first")
+                ? "border border-destructive bg-destructive/[0.08]"
+                : highlightReviewField("use_when") ||
+                    highlightReviewField("avoid_when") ||
+                    highlightReviewField("failure_modes") ||
+                    highlightReviewField("invoke_first")
+                  ? "border border-amber-500/40 bg-amber-500/[0.06] dark:border-amber-500/30 dark:bg-amber-950/15"
+                  : "border border-border/45 bg-background/25"
+            )}
+          >
+            <div>
+              <p className="text-xs font-medium">Skill Routing</p>
+              <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
+                One phrase per line. Shown in MCP resource listings and written to{" "}
+                <code className="font-mono text-[0.7rem]">.mycontext/skills.yaml</code>.
+              </p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div id={mcpMetadataFieldAnchorId(skill.id, "use_when")} className={fieldShellClass("use_when")}>
+                <Label
+                  className={cn(
+                    "text-xs",
+                    fieldInvalid("use_when") && "font-semibold text-destructive",
+                    highlightReviewField("use_when") && "font-medium text-amber-900 dark:text-amber-200"
+                  )}
+                >
+                  use_when — Read when
+                </Label>
+                <FieldErrorHint
+                  id={`${skill.id}-err-use-when`}
+                  message={firstIssueForField(displayIssues, "use_when")}
+                />
+                <textarea
+                  value={useWhenText}
+                  onChange={(e) => {
+                    clearFieldIssue("use_when");
+                    setUseWhenText(e.target.value);
+                  }}
+                  rows={4}
+                  placeholder={"Starting implementation\nPlan mode"}
+                  aria-invalid={fieldInvalid("use_when")}
+                  aria-describedby={
+                    firstIssueForField(displayIssues, "use_when") ? `${skill.id}-err-use-when` : undefined
+                  }
+                  className={cn(
+                    "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
+                    "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "outline-none dark:bg-input/30",
+                    fieldControlClass("use_when")
+                  )}
+                />
+              </div>
+              <div id={mcpMetadataFieldAnchorId(skill.id, "avoid_when")} className={fieldShellClass("avoid_when")}>
+                <Label
+                  className={cn(
+                    "text-xs",
+                    fieldInvalid("avoid_when") && "font-semibold text-destructive",
+                    highlightReviewField("avoid_when") && "font-medium text-amber-900 dark:text-amber-200"
+                  )}
+                >
+                  avoid_when — Skip when
+                </Label>
+                <FieldErrorHint
+                  id={`${skill.id}-err-avoid-when`}
+                  message={firstIssueForField(displayIssues, "avoid_when")}
+                />
+                <textarea
+                  value={avoidWhenText}
+                  onChange={(e) => {
+                    clearFieldIssue("avoid_when");
+                    setAvoidWhenText(e.target.value);
+                  }}
+                  rows={4}
+                  placeholder={"Pure Q&A\nNo repository access"}
+                  aria-invalid={fieldInvalid("avoid_when")}
+                  aria-describedby={
+                    firstIssueForField(displayIssues, "avoid_when")
+                      ? `${skill.id}-err-avoid-when`
+                      : undefined
+                  }
+                  className={cn(
+                    "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
+                    "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "outline-none dark:bg-input/30",
+                    fieldControlClass("avoid_when")
+                  )}
+                />
+              </div>
+            </div>
+            <div id={mcpMetadataFieldAnchorId(skill.id, "failure_modes")} className={fieldShellClass("failure_modes")}>
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("failure_modes") && "font-semibold text-destructive",
+                  highlightReviewField("failure_modes") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                failure_modes — Fallbacks
+              </Label>
+              <FieldErrorHint
+                id={`${skill.id}-err-failure-modes`}
+                message={firstIssueForField(displayIssues, "failure_modes")}
+              />
+              <textarea
+                value={failureModesText}
+                onChange={(e) => {
+                  clearFieldIssue("failure_modes");
+                  setFailureModesText(e.target.value);
+                }}
+                rows={3}
+                placeholder="Issue not linked — document and continue"
+                aria-invalid={fieldInvalid("failure_modes")}
+                aria-describedby={
+                  firstIssueForField(displayIssues, "failure_modes")
+                    ? `${skill.id}-err-failure-modes`
+                    : undefined
+                }
+                className={cn(
+                  "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
+                  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "outline-none dark:bg-input/30",
+                  fieldControlClass("failure_modes")
+                )}
+              />
+            </div>
+            <div
+              id={mcpMetadataFieldAnchorId(skill.id, "invoke_first")}
+              className={fieldShellClass("invoke_first", "flex items-start gap-2.5 rounded-md pt-1")}
+            >
+              <input
+                type="checkbox"
+                id={`invoke-first-${skill.id}`}
+                checked={invokeFirst}
+                onChange={(e) => {
+                  clearFieldIssue("invoke_first");
+                  setInvokeFirst(e.target.checked);
+                }}
+                className={cn(
+                  "border-input text-primary focus-visible:ring-ring mt-0.5 h-4 w-4 rounded border shadow-xs focus-visible:ring-2 focus-visible:outline-none",
+                  highlightReviewField("invoke_first") &&
+                    "border-amber-500/70 ring-1 ring-amber-500/40 dark:border-amber-500/50"
+                )}
+              />
+              <div className="min-w-0 flex-1">
+                <FieldErrorHint
+                  id={`${skill.id}-err-invoke-first`}
+                  message={firstIssueForField(displayIssues, "invoke_first")}
+                />
+                <Label
+                  htmlFor={`invoke-first-${skill.id}`}
+                  className={cn(
+                    "block w-full min-w-0 cursor-pointer text-left text-xs leading-snug font-normal",
+                    fieldInvalid("invoke_first") && "text-destructive",
+                    highlightReviewField("invoke_first") && "font-medium text-amber-900 dark:text-amber-200"
+                  )}
+                >
+                  <span className="font-mono font-semibold text-foreground">invoke_first</span>
+                  <span
+                    className={cn(
+                      "mt-0.5 block",
+                      fieldInvalid("invoke_first") ? "text-destructive/90" : "text-muted-foreground"
+                    )}
+                  >
+                    Hint MCP clients to read this resource skill first in{" "}
+                    <code className="font-mono text-[0.65rem]">resources/list</code>.
+                  </span>
+                </Label>
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="runtime" className="space-y-4">
+          <div
+            className={cn(
+              "space-y-3 rounded-lg border p-3.5",
+              skill.clarification_required
+                ? "border-amber-500/50 bg-amber-500/[0.06]"
+                : "border-border/45 bg-background/25"
+            )}
+          >
+            <div>
+              <p className="text-xs font-medium">Portable Skill Runtime</p>
+              <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
+                Versioned fields controlling bootstrap, scope precedence, activation, and enforcement.
+              </p>
+              {skill.clarification_required ? (
+                <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200" role="status">
+                  Clarification required: {(skill.clarification_questions ?? []).map((question) => question.question).join(" ") || "Review the runtime policy before publishing."}
+                </p>
+              ) : null}
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Kind</Label>
+                <Select value={runtimeKind} onValueChange={(value) => { setRuntimeKind(value as typeof runtimeKind); setRuntimeDirty(true); }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["operating", "task", "tool-use", "reference"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Scope</Label>
+                <Select value={runtimeScope} onValueChange={(value) => { setRuntimeScope(value as typeof runtimeScope); setRuntimeDirty(true); }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["global", "organization", "workspace", "repository", "task"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Activation</Label>
+                <Select value={runtimeActivation} onValueChange={(value) => { setRuntimeActivation(value as typeof runtimeActivation); setRuntimeDirty(true); }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["always", "intent", "event", "explicit"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Enforcement</Label>
+                <Select value={runtimeEnforcement} onValueChange={(value) => { setRuntimeEnforcement(value as typeof runtimeEnforcement); setRuntimeDirty(true); }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["advisory", "required"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`runtime-priority-${skill.id}`} className="text-xs">Priority</Label>
+                <Input id={`runtime-priority-${skill.id}`} type="number" min={0} max={100} value={runtimePriority} onChange={(event) => { setRuntimePriority(Math.min(100, Math.max(0, Number(event.target.value)))); setRuntimeDirty(true); }} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`runtime-version-${skill.id}`} className="text-xs">Version</Label>
+                <Input id={`runtime-version-${skill.id}`} value={runtimeVersion} onChange={(event) => { setRuntimeVersion(event.target.value); setRuntimeDirty(true); }} placeholder="source revision + checksum" />
+              </div>
+            </div>
+          </div>
+
+          <div id={mcpMetadataFieldAnchorId(skill.id, "schema_json")} className={fieldShellClass("schema_json")}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label
+                className={cn(
+                  "text-xs",
+                  fieldInvalid("schema_json") && "font-semibold text-destructive",
+                  highlightReviewField("schema_json") && "font-medium text-amber-900 dark:text-amber-200"
+                )}
+              >
+                MCP capability JSON
+              </Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => {
+                  clearFieldIssue("schema_json");
+                  setSchemaDirty(true);
+                  setSchemaJson("");
+                }}
+              >
+                Reset to defaults
+              </Button>
+            </div>
+            <FieldErrorHint
+              id={`${skill.id}-err-schema`}
+              message={firstIssueForField(displayIssues, "schema_json")}
+            />
+            <textarea
+              value={schemaJson}
+              onChange={(e) => {
+                clearFieldIssue("schema_json");
+                setSchemaDirty(true);
+                setSchemaJson(e.target.value);
+              }}
+              rows={8}
+              spellCheck={false}
+              aria-invalid={fieldInvalid("schema_json")}
+              aria-describedby={
+                firstIssueForField(displayIssues, "schema_json") ? `${skill.id}-err-schema` : undefined
+              }
+              className={cn(
+                "max-h-[min(40vh,22rem)] w-full min-h-[120px] resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
+                "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                "outline-none dark:bg-input/30",
+                fieldControlClass("schema_json")
+              )}
+            />
+            {schemaDirty ? (
+              <p className="text-muted-foreground text-xs">
+                Custom JSON replaces the stored schema on save. Reset to defaults to rebuild automatically.
+              </p>
+            ) : null}
+          </div>
+        </TabsContent>
+      </div>
+
+      <div className="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/45 bg-background/50 px-4 py-3 supports-backdrop-filter:bg-background/30 supports-backdrop-filter:backdrop-blur-md">
+        <div className="min-w-0 flex-1">
+          {writebackMutation.error ? (
+            <p className="text-destructive text-xs">
+              Could not open the sidecar PR. Confirm repository write and pull-request permissions.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onCancel ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onCancel()}
+              disabled={mutation.isPending}
+            >
+              Cancel
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => onCancel()}
-            disabled={mutation.isPending}
+            onClick={() => writebackMutation.mutate()}
+            disabled={writebackMutation.isPending || skill.clarification_required === true}
+            title={
+              skill.clarification_required
+                ? "Resolve and save runtime clarification before opening a sidecar pull request"
+                : "Open a draft pull request for .mycontext/skills.yaml"
+            }
           >
-            Cancel
+            {writebackMutation.isPending ? "Opening PR…" : "Open Sidecar PR"}
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => writebackMutation.mutate()}
-          disabled={writebackMutation.isPending || skill.clarification_required === true}
-          title={skill.clarification_required ? "Resolve and save runtime clarification before opening a sidecar pull request" : "Open a draft pull request for .mycontext/skills.yaml"}
-        >
-          {writebackMutation.isPending ? "Opening PR…" : "Open Sidecar PR"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          onClick={handleSave}
-          disabled={mutation.isPending || liveIssues.length > 0}
-        >
-          {mutation.isPending ? "Saving…" : "Save"}
-        </Button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-3 rounded-lg border p-4">
-      {headerBar}
-      {writebackMutation.error ? <p className="text-destructive text-xs">Could not open the sidecar policy pull request. Confirm repository write and pull-request permissions.</p> : null}
-      {reviewFieldSet.size > 0 ? (
-        <p
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100"
-          role="note"
-        >
-          <span className="font-medium">MCP review suggested.</span> Amber outlines mark fields that triggered the
-          warning for this skill (for example missing body, YAML notice, or resource routing lists).
-        </p>
-      ) : null}
-      {displayIssues.length > 0 ? (
-        <div
-          role="alert"
-          aria-live="polite"
-          className={cn(FIELD_ERROR_SURFACE, "space-y-2 text-sm text-destructive")}
-        >
-          <p className="font-normal">
-            {serverIssues.length > 0
-              ? "Couldn't save MCP metadata"
-              : "Fix these issues before saving"}
-          </p>
-          {summaryMessages.length > 0 ? (
-            <ul className="list-inside list-disc space-y-1 text-xs leading-relaxed text-destructive/90">
-              {summaryMessages.map((msg) => (
-                <li key={msg}>{msg}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs leading-relaxed text-destructive/90">
-              Something went wrong. Try again or refresh the page.
-            </p>
-          )}
-        </div>
-      ) : null}
-      <div className="grid gap-3 lg:grid-cols-3">
-        <div id={mcpMetadataFieldAnchorId(skill.id, "exposure_type")} className={fieldShellClass("exposure_type")}>
-          <Label
-            className={cn(
-              "text-xs",
-              fieldInvalid("exposure_type") && "font-semibold text-destructive",
-              highlightReviewField("exposure_type") && "font-medium text-amber-900 dark:text-amber-200"
-            )}
-          >
-            MCP exposure
-          </Label>
-          <FieldErrorHint
-            id={`${skill.id}-err-exposure`}
-            message={firstIssueForField(displayIssues, "exposure_type")}
-          />
-          <Select
-            value={exposure}
-            onValueChange={(v) => {
-              clearFieldIssue("exposure_type");
-              clearFieldIssue("schema_json");
-              setExposure(v ?? "tool");
-            }}
-          >
-            <SelectTrigger
-              className={cn(
-                "h-9 w-full min-w-0 max-w-full sm:max-w-none",
-                fieldControlClass("exposure_type")
-              )}
-              aria-invalid={fieldInvalid("exposure_type")}
-              aria-describedby={
-                firstIssueForField(displayIssues, "exposure_type")
-                  ? `${skill.id}-err-exposure`
-                  : undefined
-              }
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {EXPOSURE_TYPES.map((v) => (
-                <SelectItem key={v} value={v}>
-                  {selectOptionTitleCase(v)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div id={mcpMetadataFieldAnchorId(skill.id, "risk_level")} className={fieldShellClass("risk_level")}>
-          <Label
-            className={cn(
-              "text-xs",
-              fieldInvalid("risk_level") && "font-semibold text-destructive",
-              highlightReviewField("risk_level") && "font-medium text-amber-900 dark:text-amber-200"
-            )}
-          >
-            Risk
-          </Label>
-          <FieldErrorHint
-            id={`${skill.id}-err-risk`}
-            message={firstIssueForField(displayIssues, "risk_level")}
-          />
-          <Select
-            value={risk}
-            onValueChange={(v) => {
-              clearFieldIssue("risk_level");
-              setRisk(v ?? "low");
-            }}
-          >
-            <SelectTrigger
-              className={cn(
-                "h-9 w-full min-w-0 max-w-full sm:max-w-none",
-                fieldControlClass("risk_level")
-              )}
-              aria-invalid={fieldInvalid("risk_level")}
-              aria-describedby={
-                firstIssueForField(displayIssues, "risk_level") ? `${skill.id}-err-risk` : undefined
-              }
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {RISK_LEVELS.map((v) => (
-                <SelectItem key={v} value={v}>
-                  {selectOptionTitleCase(v)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div id={mcpMetadataFieldAnchorId(skill.id, "status")} className={fieldShellClass("status")}>
-          <Label
-            className={cn(
-              "text-xs",
-              fieldInvalid("status") && "font-semibold text-destructive",
-              highlightReviewField("status") && "font-medium text-amber-900 dark:text-amber-200"
-            )}
-          >
-            Publish status
-          </Label>
-          <FieldErrorHint
-            id={`${skill.id}-err-status`}
-            message={firstIssueForField(displayIssues, "status")}
-          />
-          <Select
-            value={status}
-            onValueChange={(v) => {
-              clearFieldIssue("status");
-              setStatus(v ?? "ready");
-            }}
-          >
-            <SelectTrigger
-              className={cn(
-                "h-9 w-full min-w-0 max-w-full sm:max-w-none",
-                fieldControlClass("status")
-              )}
-              aria-invalid={fieldInvalid("status")}
-              aria-describedby={
-                firstIssueForField(displayIssues, "status") ? `${skill.id}-err-status` : undefined
-              }
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SKILL_STATUSES.map((v) => (
-                <SelectItem key={v} value={v}>
-                  {selectOptionTitleCase(v)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div
-        className={cn(
-          "space-y-3 rounded-md border p-3",
-          skill.clarification_required && "border-amber-500/50 bg-amber-500/[0.06]"
-        )}
-      >
-        <div>
-          <p className="text-xs font-medium">Portable Skill Runtime</p>
-          <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
-            These versioned fields control task bootstrap, scope precedence, deterministic activation, and enforcement.
-          </p>
-          {skill.clarification_required ? (
-            <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200" role="status">
-              Clarification required: {(skill.clarification_questions ?? []).map((question) => question.question).join(" ") || "Review the runtime policy before publishing."}
-            </p>
-          ) : null}
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Kind</Label>
-            <Select value={runtimeKind} onValueChange={(value) => { setRuntimeKind(value as typeof runtimeKind); setRuntimeDirty(true); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["operating", "task", "tool-use", "reference"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Scope</Label>
-            <Select value={runtimeScope} onValueChange={(value) => { setRuntimeScope(value as typeof runtimeScope); setRuntimeDirty(true); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["global", "organization", "workspace", "repository", "task"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Activation</Label>
-            <Select value={runtimeActivation} onValueChange={(value) => { setRuntimeActivation(value as typeof runtimeActivation); setRuntimeDirty(true); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["always", "intent", "event", "explicit"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Enforcement</Label>
-            <Select value={runtimeEnforcement} onValueChange={(value) => { setRuntimeEnforcement(value as typeof runtimeEnforcement); setRuntimeDirty(true); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["advisory", "required"].map((value) => <SelectItem key={value} value={value}>{selectOptionTitleCase(value)}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`runtime-priority-${skill.id}`} className="text-xs">Priority</Label>
-            <Input id={`runtime-priority-${skill.id}`} type="number" min={0} max={100} value={runtimePriority} onChange={(event) => { setRuntimePriority(Math.min(100, Math.max(0, Number(event.target.value)))); setRuntimeDirty(true); }} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`runtime-version-${skill.id}`} className="text-xs">Version</Label>
-            <Input id={`runtime-version-${skill.id}`} value={runtimeVersion} onChange={(event) => { setRuntimeVersion(event.target.value); setRuntimeDirty(true); }} placeholder="source revision + checksum" />
-          </div>
-        </div>
-      </div>
-      <div
-        className={cn(
-          "space-y-3 rounded-md p-3",
-          fieldInvalid("use_when") ||
-            fieldInvalid("avoid_when") ||
-            fieldInvalid("failure_modes") ||
-            fieldInvalid("invoke_first")
-            ? "border-2 border-destructive bg-destructive/[0.1] ring-1 ring-destructive/30 dark:bg-destructive/[0.14]"
-            : highlightReviewField("use_when") ||
-                highlightReviewField("avoid_when") ||
-                highlightReviewField("failure_modes") ||
-                highlightReviewField("invoke_first")
-              ? "border-2 border-amber-500/35 bg-amber-500/[0.06] ring-1 ring-amber-500/25 dark:border-amber-500/30 dark:bg-amber-950/15"
-              : "border border-dashed border-border"
-        )}
-      >
-        <div>
-          <p className="text-xs font-medium">Skill Routing (Source + Sidecar)</p>
-          <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
-            One phrase per line. Source routing is preserved; deployment policy is written to{" "}
-            <code className="font-mono text-[0.7rem]">.mycontext/skills.yaml</code>. Hints are shown in MCP{" "}
-            <code className="font-mono text-[0.7rem]">resources/list</code> and at the top of{" "}
-            <code className="font-mono text-[0.7rem]">resources/read</code> when exposure is{" "}
-            <span className="font-medium">resource</span>. Values are stored in the release even
-            for tools/prompts so you can switch exposure without losing them.
-          </p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div id={mcpMetadataFieldAnchorId(skill.id, "use_when")} className={fieldShellClass("use_when")}>
-            <Label
-              className={cn(
-                "text-xs",
-                fieldInvalid("use_when") && "font-semibold text-destructive",
-                highlightReviewField("use_when") && "font-medium text-amber-900 dark:text-amber-200"
-              )}
-            >
-              use_when — Read When
-            </Label>
-            <FieldErrorHint
-              id={`${skill.id}-err-use-when`}
-              message={firstIssueForField(displayIssues, "use_when")}
-            />
-            <textarea
-              value={useWhenText}
-              onChange={(e) => {
-                clearFieldIssue("use_when");
-                setUseWhenText(e.target.value);
-              }}
-              rows={4}
-              placeholder={"Starting implementation\nPlan mode"}
-              aria-invalid={fieldInvalid("use_when")}
-              aria-describedby={
-                firstIssueForField(displayIssues, "use_when") ? `${skill.id}-err-use-when` : undefined
-              }
-              className={cn(
-                "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
-                "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-                "outline-none dark:bg-input/30",
-                fieldControlClass("use_when")
-              )}
-            />
-          </div>
-          <div id={mcpMetadataFieldAnchorId(skill.id, "avoid_when")} className={fieldShellClass("avoid_when")}>
-            <Label
-              className={cn(
-                "text-xs",
-                fieldInvalid("avoid_when") && "font-semibold text-destructive",
-                highlightReviewField("avoid_when") && "font-medium text-amber-900 dark:text-amber-200"
-              )}
-            >
-              avoid_when — Skip When
-            </Label>
-            <FieldErrorHint
-              id={`${skill.id}-err-avoid-when`}
-              message={firstIssueForField(displayIssues, "avoid_when")}
-            />
-            <textarea
-              value={avoidWhenText}
-              onChange={(e) => {
-                clearFieldIssue("avoid_when");
-                setAvoidWhenText(e.target.value);
-              }}
-              rows={4}
-              placeholder={"Pure Q&A\nNo repository access"}
-              aria-invalid={fieldInvalid("avoid_when")}
-              aria-describedby={
-                firstIssueForField(displayIssues, "avoid_when")
-                  ? `${skill.id}-err-avoid-when`
-                  : undefined
-              }
-              className={cn(
-                "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
-                "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-                "outline-none dark:bg-input/30",
-                fieldControlClass("avoid_when")
-              )}
-            />
-          </div>
-        </div>
-        <div id={mcpMetadataFieldAnchorId(skill.id, "failure_modes")} className={fieldShellClass("failure_modes")}>
-          <Label
-            className={cn(
-              "text-xs",
-              fieldInvalid("failure_modes") && "font-semibold text-destructive",
-              highlightReviewField("failure_modes") && "font-medium text-amber-900 dark:text-amber-200"
-            )}
-          >
-            failure_modes — Fallbacks
-          </Label>
-          <FieldErrorHint
-            id={`${skill.id}-err-failure-modes`}
-            message={firstIssueForField(displayIssues, "failure_modes")}
-          />
-          <textarea
-            value={failureModesText}
-            onChange={(e) => {
-              clearFieldIssue("failure_modes");
-              setFailureModesText(e.target.value);
-            }}
-            rows={3}
-            placeholder="Issue not linked — document and continue"
-            aria-invalid={fieldInvalid("failure_modes")}
-            aria-describedby={
-              firstIssueForField(displayIssues, "failure_modes")
-                ? `${skill.id}-err-failure-modes`
-                : undefined
-            }
-            className={cn(
-              "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
-              "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-              "outline-none dark:bg-input/30",
-              fieldControlClass("failure_modes")
-            )}
-          />
-        </div>
-        <div
-          id={mcpMetadataFieldAnchorId(skill.id, "invoke_first")}
-          className={fieldShellClass("invoke_first", "flex items-start gap-2 rounded-md")}
-        >
-          <input
-            type="checkbox"
-            id={`invoke-first-${skill.id}`}
-            checked={invokeFirst}
-            onChange={(e) => {
-              clearFieldIssue("invoke_first");
-              setInvokeFirst(e.target.checked);
-            }}
-            className={cn(
-              "border-input text-primary focus-visible:ring-ring mt-0.5 h-4 w-4 rounded border shadow-xs focus-visible:ring-2 focus-visible:outline-none",
-              highlightReviewField("invoke_first") &&
-                "border-amber-500/70 ring-1 ring-amber-500/40 dark:border-amber-500/50"
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <FieldErrorHint
-              id={`${skill.id}-err-invoke-first`}
-              message={firstIssueForField(displayIssues, "invoke_first")}
-            />
-            <Label
-              htmlFor={`invoke-first-${skill.id}`}
-              className={cn(
-                "block w-full min-w-0 cursor-pointer text-left text-xs leading-relaxed font-normal",
-                fieldInvalid("invoke_first") && "text-destructive",
-                highlightReviewField("invoke_first") && "font-medium text-amber-900 dark:text-amber-200"
-              )}
-            >
-              <span className="font-mono font-semibold text-foreground">invoke_first</span>
-              <span
-                className={cn(
-                  "mt-1 block",
-                  fieldInvalid("invoke_first") ? "text-destructive/90" : "text-muted-foreground"
-                )}
-              >
-                Ask MCP clients to read this skill before others. Only used when MCP exposure is{" "}
-                <span className="font-medium text-foreground">resource</span>. Shown as a hint in{" "}
-                <code className="bg-muted/80 rounded px-1 py-px font-mono text-[0.65rem]">
-                  resources/list
-                </code>
-                .
-              </span>
-            </Label>
-          </div>
-        </div>
-      </div>
-      <div id={mcpMetadataFieldAnchorId(skill.id, "skill_body")} className={fieldShellClass("skill_body")}>
-        <Label
-          className={cn(
-            "text-xs",
-            fieldInvalid("skill_body") && "font-semibold text-destructive",
-            highlightReviewField("skill_body") && "font-medium text-amber-900 dark:text-amber-200"
-          )}
-        >
-          Skill Body (Markdown From SKILL.md — MCP Tool/Resource/Prompt Content)
-        </Label>
-        <FieldErrorHint
-          id={`${skill.id}-err-skill-body`}
-          message={firstIssueForField(displayIssues, "skill_body")}
-        />
-        {skill.body_diff_unified ? (
-          <details className="rounded-lg border bg-muted/40 px-3 py-2">
-            <summary className="cursor-pointer text-xs font-medium">
-              Body Diff vs. Prior Release
-              {skill.body_diff_prior_release_id ? (
-                <span className="text-muted-foreground ml-1 font-mono font-normal">
-                  ({skill.body_diff_prior_release_id.slice(0, 8)}…)
-                </span>
-              ) : null}
-            </summary>
-            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border/60 pt-2 font-mono text-[0.65rem] leading-snug">
-              {skill.body_diff_unified}
-            </pre>
-          </details>
-        ) : null}
-        {!skill.skill_body?.trim() ? (
-          <p className="text-amber-600/90 dark:text-amber-500/90 text-xs leading-snug">
-            Empty in the database for this release. Run <span className="font-medium">Sync</span> again so the
-            repo body is ingested, or paste content here and save.
-          </p>
-        ) : null}
-        {showSkillBodyPreview ? (
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label="Skill body (markdown). Press Enter to edit source."
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest("a")) return;
-              setSkillBodyEditing(true);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSkillBodyEditing(true);
-              }
-            }}
-            className={cn(
-              "max-h-[min(50vh,28rem)] w-full min-h-[140px] cursor-text overflow-y-auto rounded-lg border border-input bg-transparent px-2.5 py-2",
-              "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-              "dark:bg-input/30",
-              fieldControlClass("skill_body")
-            )}
-          >
-            <MarkdownPreview markdown={skillBody} />
-            <p className="text-muted-foreground mt-2 border-t border-border/60 pt-2 text-[0.65rem] leading-snug">
-              Click outside links or press Enter to edit markdown source.
-            </p>
-          </div>
-        ) : (
-          <textarea
-            ref={skillBodyTextareaRef}
-            value={skillBody}
-            onChange={(e) => {
-              clearFieldIssue("skill_body");
-              setSkillBody(e.target.value);
-            }}
-            onFocus={() => setSkillBodyEditing(true)}
-            onBlur={() => setSkillBodyEditing(false)}
-            rows={12}
-            aria-invalid={fieldInvalid("skill_body")}
-            aria-describedby={
-              firstIssueForField(displayIssues, "skill_body") ? `${skill.id}-err-skill-body` : undefined
-            }
-            className={cn(
-              "max-h-[min(50vh,28rem)] w-full min-h-[140px] resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs leading-relaxed",
-              "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-              "outline-none dark:bg-input/30",
-              fieldControlClass("skill_body")
-            )}
-          />
-        )}
-      </div>
-      <div id={mcpMetadataFieldAnchorId(skill.id, "summary")} className={fieldShellClass("summary")}>
-        <Label
-          className={cn(
-            "text-xs",
-            fieldInvalid("summary") && "font-semibold text-destructive",
-            highlightReviewField("summary") && "font-medium text-amber-900 dark:text-amber-200"
-          )}
-        >
-          Summary (MCP metadata blurb)
-        </Label>
-        <FieldErrorHint
-          id={`${skill.id}-err-summary`}
-          message={firstIssueForField(displayIssues, "summary")}
-        />
-        <textarea
-          value={summary}
-          onChange={(e) => {
-            clearFieldIssue("summary");
-            setSummary(e.target.value);
-          }}
-          rows={3}
-          aria-invalid={fieldInvalid("summary")}
-          aria-describedby={
-            firstIssueForField(displayIssues, "summary") ? `${skill.id}-err-summary` : undefined
-          }
-          className={cn(
-            "w-full min-h-[72px] rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm",
-            "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            "outline-none dark:bg-input/30",
-            fieldControlClass("summary")
-          )}
-        />
-      </div>
-      <div id={mcpMetadataFieldAnchorId(skill.id, "schema_json")} className={fieldShellClass("schema_json")}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label
-            className={cn(
-              "text-xs font-normal",
-              fieldInvalid("schema_json") && "text-destructive",
-              highlightReviewField("schema_json") && "font-medium text-amber-900 dark:text-amber-200"
-            )}
-          >
-            MCP capability JSON (input schema / metadata)
-          </Label>
           <Button
             type="button"
-            variant="ghost"
             size="sm"
-            className="h-7 text-xs"
-            onClick={() => {
-              clearFieldIssue("schema_json");
-              setSchemaDirty(true);
-              setSchemaJson("");
-            }}
+            onClick={handleSave}
+            disabled={mutation.isPending || liveIssues.length > 0}
           >
-            Reset to defaults
+            {mutation.isPending ? "Saving…" : "Save"}
           </Button>
         </div>
-        <FieldErrorHint
-          id={`${skill.id}-err-schema`}
-          message={firstIssueForField(displayIssues, "schema_json")}
-        />
-        <textarea
-          value={schemaJson}
-          onChange={(e) => {
-            clearFieldIssue("schema_json");
-            setSchemaDirty(true);
-            setSchemaJson(e.target.value);
-          }}
-          rows={8}
-          spellCheck={false}
-          aria-invalid={fieldInvalid("schema_json")}
-          aria-describedby={
-            firstIssueForField(displayIssues, "schema_json") ? `${skill.id}-err-schema` : undefined
-          }
-          className={cn(
-            "max-h-[min(40vh,22rem)] w-full min-h-[120px] resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-xs",
-            "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            "outline-none dark:bg-input/30",
-            fieldControlClass("schema_json")
-          )}
-        />
-        {schemaDirty ? (
-          <p className="text-muted-foreground text-xs">
-            You changed this JSON — it will replace the stored MCP schema for this skill. Use &quot;Reset to
-            defaults&quot; to let the server rebuild it from summary and exposure.
-          </p>
-        ) : null}
       </div>
-    </div>
+    </Tabs>
   );
 }
 
@@ -1133,17 +1242,17 @@ export function ReleaseSkillMetadataDialog({
           </DialogTitle>
           <DialogDescription>
             {selectedSkill
-              ? "Update exposure, routing lists, body, and MCP JSON for this skill. Save writes this release and returns to the list; Cancel returns without saving."
-              : "Pick a skill to edit full MCP metadata. Green, yellow, and red indicate publish readiness at a glance."}
+              ? "Edit metadata, routing, and runtime settings for this release."
+              : "Select a skill to edit its MCP metadata. Dots indicate publish readiness."}
           </DialogDescription>
         </DialogHeader>
         {showIngestBanner ? (
           <div className="shrink-0 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-50">
             <p className="font-medium">Ingest Warnings</p>
-            <p className="text-muted-foreground mt-1 text-xs leading-snug dark:text-amber-100/90">
+            <p className="text-muted-foreground mt-0.5 text-xs leading-snug dark:text-amber-100/90">
               {(validationReport?.warnings?.length ?? 0) > 0
-                ? "This release has validation warnings (for example skills without YAML front matter). Open Release errors for the full report."
-                : "At least one skill was synced without YAML front matter (name taken from the folder). Add a --- block in the repo when you can."}
+                ? "This release has validation warnings. Open Release Errors for the full report."
+                : "At least one skill is missing YAML front matter — add a --- block in the repository when you can."}
             </p>
           </div>
         ) : null}
@@ -1162,7 +1271,7 @@ export function ReleaseSkillMetadataDialog({
           </div>
         ) : skills && skills.length > 0 ? (
           selectedSkill && releaseId ? (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 [-ms-overflow-style:auto] [scrollbar-gutter:stable]">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <SkillEditorRow
                 projectId={projectId}
                 releaseId={releaseId}
@@ -1188,9 +1297,9 @@ export function ReleaseSkillMetadataDialog({
                     <button
                       type="button"
                       onClick={() => setSelectedSkillId(s.id)}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg border bg-card px-3 py-3 text-left transition-colors",
-                        "hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      className={glassSurfaceClasses(
+                        "subtle",
+                        "flex w-full items-center gap-3 rounded-lg px-3.5 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                       )}
                     >
                       <MetadataHealthGlyph tier={tier} />

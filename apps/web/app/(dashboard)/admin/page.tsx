@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
+import { ShieldAlertIcon } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { DashboardStatCard } from "@/components/dashboard/dashboard-stat-card";
 import {
@@ -21,6 +24,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import {
   adminLookup,
@@ -31,24 +44,21 @@ import {
   type AdminPlatformMetrics,
   type AdminPrivilegedAccountRow,
 } from "@/lib/admin-api";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import Link from "next/link";
-import { ShieldAlertIcon } from "lucide-react";
-import dynamic from "next/dynamic";
 import { glassSurfaceClasses } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 const MetricsTimeseriesCharts = dynamic(
-  () => import("@/components/dashboard/metrics-timeseries-charts").then((module) => module.MetricsTimeseriesCharts),
-  { loading: () => <p role="status" className="text-muted-foreground text-sm">Loading charts…</p> },
+  () =>
+    import("@/components/dashboard/metrics-timeseries-charts").then(
+      (module) => module.MetricsTimeseriesCharts
+    ),
+  {
+    loading: () => (
+      <p role="status" className="text-muted-foreground text-sm">
+        Loading charts…
+      </p>
+    ),
+  }
 );
 
 type IdKind = "github_login" | "github_id" | "email";
@@ -70,12 +80,6 @@ function formatHeldSince(iso: string | null | undefined): string {
   if (day < 60) return rtf.format(-day, "day");
   const month = Math.floor(day / 30);
   return rtf.format(-month, "month");
-}
-
-function overridesSummary(row: AdminPrivilegedAccountRow): string {
-  const parts: string[] = [];
-  if (row.is_admin) parts.push("Admin");
-  return parts.length ? parts.join(" · ") : "—";
 }
 
 export default function AdminPage() {
@@ -186,9 +190,7 @@ export default function AdminPage() {
     }
   };
 
-  const runFlagUpdate = async (patch: {
-    is_admin?: boolean;
-  }) => {
+  const runFlagUpdate = async (patch: { is_admin?: boolean }) => {
     if (!lookupResult) return;
     setActionLoading(true);
     setActionMessage(null);
@@ -212,9 +214,9 @@ export default function AdminPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-6xl space-y-6">
         <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full rounded-xl" />
       </div>
     );
   }
@@ -222,7 +224,7 @@ export default function AdminPage() {
   if (!user?.is_admin) {
     return (
       <div className="mx-auto max-w-lg space-y-4">
-        <Card>
+        <Card className={cn(glassSurfaceClasses("subtle"), "rounded-xl ring-0")}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldAlertIcon className="size-5" />
@@ -242,238 +244,259 @@ export default function AdminPage() {
     );
   }
 
+  const adminRows = privileged.filter((row) => row.is_admin);
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Admin</h1>
-        <p className="text-muted-foreground mt-1">
-          Platform-wide aggregates, a directory of administrators, and single-account lookup. Lookup by identifier still returns
-          only id and flags (no email or profile).
+        <p className="text-muted-foreground text-sm">
+          Platform aggregates, hourly traffic, and administrator access.
         </p>
       </div>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Platform Metrics</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void loadMetrics()}
-            disabled={metricsLoading}
-          >
-            {metricsLoading ? "Loading…" : "Refresh"}
-          </Button>
-        </div>
-        {metricsError ? (
-          <p className="text-destructive text-sm">{metricsError}</p>
-        ) : null}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <DashboardStatCard
-            title="Total Users"
-            value={
-              metrics ? String(metrics.total_users) : metricsLoading ? "—" : "—"
-            }
-          />
-          <DashboardStatCard
-            title="Total Projects"
-            value={
-              metrics ? String(metrics.total_projects) : metricsLoading ? "—" : "—"
-            }
-          />
-          <DashboardStatCard
-            title="Total MCP Calls"
-            value={
-              metrics
-                ? String(metrics.total_mcp_calls)
-                : metricsLoading
-                  ? "—"
-                  : "—"
-            }
-            hint="Count of rows in request logs (includes parse errors logged as MCP traffic)."
-          />
-        </div>
-      </section>
+      <Tabs defaultValue="metrics" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="metrics" className="px-3">
+            Traffic &amp; Metrics
+          </TabsTrigger>
+          <TabsTrigger value="admins" className="px-3">
+            Administrators
+          </TabsTrigger>
+        </TabsList>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Platform Traffic</h2>
-        <p className="text-muted-foreground text-sm">
-          Same charts as the dashboard, sourced from hourly aggregates (not live
-          per-request scans). Refresh cadence is configured on the backend —
-          see docs for scheduling rollup jobs.
-        </p>
-        <MetricsTimeseriesCharts variant="admin" />
-      </section>
-
-      <Card
-        className={cn(
-          glassSurfaceClasses("subtle"),
-          "rounded-lg ring-0",
-        )}
-      >
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <CardTitle>Accounts With Overrides</CardTitle>
-              <CardDescription>
-                Accounts with platform admin access. Times are from
-                when each override was last turned on (approximate for accounts
-                granted before this audit field existed — backfilled from account
-                creation).
-              </CardDescription>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void loadPrivileged()}
-              disabled={privilegedLoading}
-            >
-              {privilegedLoading ? "Loading…" : "Refresh"}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {privilegedError ? (
-            <p className="text-destructive text-sm">{privilegedError}</p>
-          ) : privilegedLoading && privileged.length === 0 ? (
-            <Skeleton className="h-32 w-full" />
-          ) : privileged.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              No administrator accounts.
-            </p>
-          ) : (
-            <Table>
-              <TableCaption className="sr-only">
-                Administrator accounts and grant times.
-              </TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>GitHub Login</TableHead>
-                  <TableHead>Overrides</TableHead>
-                  <TableHead>Admin Since</TableHead>
-                  <TableHead className="font-mono text-xs">Account ID</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {privileged.filter((row) => row.is_admin).map((row) => (
-                  <TableRow key={row.account_id}>
-                    <TableCell className="font-medium">{row.github_login}</TableCell>
-                    <TableCell className="text-sm">{overridesSummary(row)}</TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {row.is_admin ? formatHeldSince(row.admin_granted_at) : "—"}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs break-all">
-                      {row.account_id}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card
-        className={cn(
-          glassSurfaceClasses("subtle"),
-          "rounded-lg ring-0",
-        )}
-      >
-        <CardHeader>
-          <CardTitle>Lookup and Update Flags</CardTitle>
-          <CardDescription>
-            Use a single identifier. Response shows only account id and current
-            flags (no email or profile).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="grid flex-1 gap-2">
-              <Label>Identifier Type</Label>
-              <Select
-                value={idKind}
-                onValueChange={(v) => {
-                  setIdKind(v as IdKind);
-                  setLookupResult(null);
-                }}
+        <TabsContent value="metrics" className="space-y-5">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-medium">Platform Metrics</h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void loadMetrics()}
+                disabled={metricsLoading}
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="github_login">GitHub Login</SelectItem>
-                  <SelectItem value="github_id">GitHub Numeric ID</SelectItem>
-                  <SelectItem value="email">Email (Stored on Account)</SelectItem>
-                </SelectContent>
-              </Select>
+                {metricsLoading ? "Loading…" : "Refresh"}
+              </Button>
             </div>
-            <div className="grid min-w-0 flex-[2] gap-2">
-              <Label htmlFor="admin-lookup-value">Value</Label>
-              <Input
-                id="admin-lookup-value"
-                value={idInput}
-                onChange={(e) => setIdInput(e.target.value)}
-                placeholder={
-                  idKind === "github_login"
-                    ? "octocat"
-                    : idKind === "github_id"
-                      ? "583231"
-                      : "user@example.com"
+            {metricsError ? (
+              <p className="text-destructive text-sm">{metricsError}</p>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <DashboardStatCard
+                title="Total users"
+                value={
+                  metrics ? metrics.total_users.toLocaleString() : "—"
                 }
-                autoComplete="off"
+              />
+              <DashboardStatCard
+                title="Total projects"
+                value={
+                  metrics ? metrics.total_projects.toLocaleString() : "—"
+                }
+              />
+              <DashboardStatCard
+                title="Total MCP calls"
+                value={
+                  metrics ? metrics.total_mcp_calls.toLocaleString() : "—"
+                }
+                hint="Count of rows in request logs (includes parse errors logged as MCP traffic)."
               />
             </div>
-            <Button
-              type="button"
-              onClick={() => void runLookup()}
-              disabled={lookupLoading}
+          </section>
+
+          <MetricsTimeseriesCharts variant="admin" />
+        </TabsContent>
+
+        <TabsContent value="admins">
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <Card
+              className={cn(
+                glassSurfaceClasses("subtle"),
+                "rounded-xl ring-0"
+              )}
             >
-              {lookupLoading ? "Looking up…" : "Lookup"}
-            </Button>
+              <CardHeader>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <CardTitle>Administrators</CardTitle>
+                    <CardDescription>
+                      Accounts with platform administrator access.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void loadPrivileged()}
+                    disabled={privilegedLoading}
+                  >
+                    {privilegedLoading ? "Loading…" : "Refresh"}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {privilegedError ? (
+                  <p className="text-destructive text-sm">{privilegedError}</p>
+                ) : privilegedLoading && privileged.length === 0 ? (
+                  <Skeleton className="h-32 w-full rounded-lg" />
+                ) : adminRows.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">
+                    No administrator accounts.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableCaption className="sr-only">
+                      Administrator accounts and grant times.
+                    </TableCaption>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>GitHub Login</TableHead>
+                        <TableHead>Admin Since</TableHead>
+                        <TableHead className="font-mono text-xs">
+                          Account ID
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {adminRows.map((row) => (
+                        <TableRow key={row.account_id}>
+                          <TableCell className="font-medium">
+                            {row.github_login}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-sm">
+                            {formatHeldSince(row.admin_granted_at)}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs break-all">
+                            {row.account_id}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card
+              className={cn(
+                glassSurfaceClasses("subtle"),
+                "rounded-xl ring-0"
+              )}
+            >
+              <CardHeader>
+                <CardTitle>Account Lookup</CardTitle>
+                <CardDescription>
+                  Look up an account by identifier to grant or revoke admin
+                  access. Returns only account ID and flags.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-3">
+                  <div className="grid gap-1.5">
+                    <Label>Identifier Type</Label>
+                    <Select
+                      value={idKind}
+                      onValueChange={(v) => {
+                        setIdKind(v as IdKind);
+                        setLookupResult(null);
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="github_login">
+                          GitHub Login
+                        </SelectItem>
+                        <SelectItem value="github_id">
+                          GitHub Numeric ID
+                        </SelectItem>
+                        <SelectItem value="email">
+                          Email (Stored on Account)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="admin-lookup-value">Value</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="admin-lookup-value"
+                        value={idInput}
+                        onChange={(e) => setIdInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void runLookup();
+                          }
+                        }}
+                        placeholder={
+                          idKind === "github_login"
+                            ? "octocat"
+                            : idKind === "github_id"
+                              ? "583231"
+                              : "user@example.com"
+                        }
+                        autoComplete="off"
+                      />
+                      <Button
+                        type="button"
+                        onClick={() => void runLookup()}
+                        disabled={lookupLoading}
+                      >
+                        {lookupLoading ? "Looking up…" : "Lookup"}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                {lookupError ? (
+                  <p className="text-destructive text-sm">{lookupError}</p>
+                ) : null}
+
+                {lookupResult ? (
+                  <div className="space-y-3 rounded-lg border border-border/50 bg-muted/30 p-3.5">
+                    <p className="font-mono text-xs break-all">
+                      <span className="text-muted-foreground">Account ID: </span>
+                      {lookupResult.account_id}
+                    </p>
+                    <p className="text-sm">
+                      Admin:{" "}
+                      <strong>{lookupResult.is_admin ? "yes" : "no"}</strong>
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={actionLoading || lookupResult.is_admin}
+                        onClick={() => void runFlagUpdate({ is_admin: true })}
+                      >
+                        Grant Admin
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={actionLoading || !lookupResult.is_admin}
+                        onClick={() => void runFlagUpdate({ is_admin: false })}
+                      >
+                        Revoke Admin
+                      </Button>
+                    </div>
+                    {actionMessage ? (
+                      <p className="text-muted-foreground text-xs">
+                        {actionMessage}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
           </div>
-
-          {lookupError ? (
-            <p className="text-destructive text-sm">{lookupError}</p>
-          ) : null}
-
-          {lookupResult ? (
-            <div className="space-y-3 rounded-md border bg-muted/30 p-4">
-              <p className="font-mono text-sm">
-                <span className="text-muted-foreground">Account ID: </span>
-                {lookupResult.account_id}
-              </p>
-              <p className="text-sm">
-                Admin:{" "}
-                <strong>{lookupResult.is_admin ? "yes" : "no"}</strong>
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={actionLoading || lookupResult.is_admin}
-                  onClick={() => void runFlagUpdate({ is_admin: true })}
-                >
-                  Grant Admin
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={actionLoading || !lookupResult.is_admin}
-                  onClick={() => void runFlagUpdate({ is_admin: false })}
-                >
-                  Revoke Admin
-                </Button>
-              </div>
-              {actionMessage ? (
-                <p className="text-muted-foreground text-sm">{actionMessage}</p>
-              ) : null}
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

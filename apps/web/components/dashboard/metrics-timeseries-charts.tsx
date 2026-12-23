@@ -3,13 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
-  Area,
-  AreaChart,
   Bar,
-  BarChart,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   ResponsiveContainer,
   Tooltip,
@@ -28,12 +24,6 @@ import {
   type DashboardTimeseriesRange,
   type ProjectDashboardTimeseries,
 } from "@/lib/dashboard-timeseries";
-
-/** Union of account / project / admin timeseries API responses for chart queries. */
-type DashboardTimeseriesPayload =
-  | AccountDashboardTimeseries
-  | ProjectDashboardTimeseries
-  | AdminDashboardTimeseries;
 import {
   formatDashboardBucketLabel,
   formatLocalBucketRangeTooltip,
@@ -47,25 +37,58 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { glassSurfaceClasses } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 
-const axisMuted = "hsl(240 3.8% 46.1%)";
-const gridStroke = "hsl(240 5.9% 90% / 0.35)";
-const areaFill = "hsl(221 83% 53% / 0.25)";
-const areaStroke = "hsl(221 83% 53%)";
-const okFill = "hsl(142 71% 45% / 0.85)";
-const errFill = "hsl(0 84% 60% / 0.55)";
-const latencyStroke = "hsl(262 83% 58%)";
+/** Union of account / project / admin timeseries API responses for chart queries. */
+type DashboardTimeseriesPayload =
+  | AccountDashboardTimeseries
+  | ProjectDashboardTimeseries
+  | AdminDashboardTimeseries;
 
 type Variant = "account" | "project" | "admin";
+type SeriesKey = "requests" | "latency" | "ok" | "err";
+
+const VOLUME_STROKE = "var(--foreground)";
+const LATENCY_STROKE = "var(--chart-2)";
+const OK_FILL = "oklch(0.696 0.17 162.48)";
+const ERR_FILL = "var(--destructive)";
+const AXIS_TICK = "var(--muted-foreground)";
+const GRID_STROKE = "var(--border)";
+
+const SERIES_PILLS: {
+  key: SeriesKey;
+  label: string;
+  swatch: "line" | "dashed" | "bar";
+  color: string;
+}[] = [
+  { key: "requests", label: "Volume", swatch: "line", color: VOLUME_STROKE },
+  { key: "latency", label: "Latency", swatch: "dashed", color: LATENCY_STROKE },
+  { key: "ok", label: "2xx–3xx", swatch: "bar", color: OK_FILL },
+  { key: "err", label: "Errors", swatch: "bar", color: ERR_FILL },
+];
 
 export function MetricsTimeseriesCharts({
   variant,
   projectId,
+  className,
 }: {
   variant: Variant;
   projectId?: string;
+  className?: string;
 }) {
   const [range, setRange] = useState<DashboardTimeseriesRange>("24h");
+  const [visibleSeries, setVisibleSeries] = useState<Record<SeriesKey, boolean>>({
+    requests: true,
+    latency: true,
+    ok: true,
+    err: true,
+  });
+
+  const toggleSeries = (key: SeriesKey) => {
+    setVisibleSeries((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const query = useQuery<DashboardTimeseriesPayload>({
     queryKey:
@@ -118,7 +141,10 @@ export function MetricsTimeseriesCharts({
     return `${rangeLabel}: ${chartRows.length} time buckets, ${totalReq.toLocaleString()} total requests, ${totalOk.toLocaleString()} successful responses. Latest bucket ${last.label}: ${last.requests} requests, ${last.err} non-success.`;
   }, [chartRows, rangeLabel]);
 
-  const tooltipLabel = (label: string, payload: readonly { payload?: { startIso?: string; endIso?: string } }[]) => {
+  const tooltipLabel = (
+    label: string,
+    payload: readonly { payload?: { startIso?: string; endIso?: string } }[]
+  ) => {
     const row = payload[0]?.payload;
     if (row?.startIso && row?.endIso) {
       return formatLocalBucketRangeTooltip(row.startIso, row.endIso);
@@ -126,10 +152,27 @@ export function MetricsTimeseriesCharts({
     return label;
   };
 
+  const hasVolumeAxis =
+    visibleSeries.requests || visibleSeries.ok || visibleSeries.err;
+  const hasLatencyAxis = visibleSeries.latency;
+  const anySeriesVisible = hasVolumeAxis || hasLatencyAxis;
+
   if (query.isLoading) {
     return (
-      <div className="rounded-lg border p-4" role="status" aria-live="polite">
-        <div className="text-muted-foreground text-sm">Loading charts…</div>
+      <div
+        className={cn(
+          "space-y-4 rounded-xl p-5",
+          glassSurfaceClasses("subtle"),
+          className
+        )}
+        role="status"
+        aria-live="polite"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="h-8 w-40" />
+        </div>
+        <Skeleton className="h-[260px] w-full rounded-lg" />
       </div>
     );
   }
@@ -138,10 +181,15 @@ export function MetricsTimeseriesCharts({
     const err = query.error;
     return (
       <div
-        className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm"
+        className={cn(
+          "rounded-xl border border-destructive/40 bg-destructive/5 p-5 text-sm",
+          className
+        )}
         role="alert"
       >
-        <p className="font-medium text-destructive">Could not load time series.</p>
+        <p className="font-medium text-destructive">
+          Could not load time series.
+        </p>
         {err instanceof ApiError ? (
           <pre className="text-muted-foreground mt-2 max-h-32 overflow-auto whitespace-pre-wrap text-xs">
             {formatApiErrorDetail(err.body) || err.message}
@@ -155,57 +203,84 @@ export function MetricsTimeseriesCharts({
 
   return (
     <section
-      className="space-y-6"
+      className={cn(
+        "flex flex-col gap-4 rounded-xl p-5",
+        glassSurfaceClasses("subtle"),
+        className
+      )}
       aria-labelledby="traffic-over-time-heading"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id="traffic-over-time-heading" className="font-medium">
+        <h3 id="traffic-over-time-heading" className="text-base font-medium">
           Traffic Over Time
         </h3>
-        <Select
-          value={range}
-          onValueChange={(v) => v && setRange(v as DashboardTimeseriesRange)}
-        >
-          <SelectTrigger
-            className="h-9 w-[200px]"
-            size="sm"
-            aria-label="Time Range for Traffic Charts"
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Toggle chart series"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DASHBOARD_TIMESERIES_OPTIONS.map((opt) => (
-              <SelectItem
-                key={opt.value}
-                value={opt.value}
-              >
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      {variant === "admin" && query.data && isAdminTimeseriesPayload(query.data) ? (
-        <div className="text-muted-foreground space-y-1 text-xs">
-          <p>{query.data.data_source_note}</p>
-          {query.data.rollup_updated_at ? (
-            <p>
-              Last aggregate refresh:{" "}
-              <span className="text-foreground font-medium">
-                {formatLocalDateTime(query.data.rollup_updated_at)}
-              </span>
-            </p>
-          ) : (
-            <p>
-              No rollup rows yet. Run{" "}
-              <code className="rounded bg-muted px-1 py-0.5 text-[0.7rem]">
-                POST /admin/analytics/rollup-refresh
-              </code>{" "}
-              (admin) or schedule the SQL job described in the backend docs.
-            </p>
-          )}
+            {SERIES_PILLS.map((series) => {
+              const active = visibleSeries[series.key];
+              return (
+                <button
+                  key={series.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleSeries(series.key)}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all outline-none",
+                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                    active
+                      ? "border-border/60 bg-background/65 text-foreground shadow-2xs supports-backdrop-filter:bg-background/45 supports-backdrop-filter:backdrop-blur-md"
+                      : "border-transparent bg-transparent text-muted-foreground opacity-55 hover:border-border/40 hover:opacity-90"
+                  )}
+                >
+                  {series.swatch === "line" ? (
+                    <span
+                      className="inline-block h-0.5 w-3 rounded-full"
+                      style={{ backgroundColor: series.color }}
+                      aria-hidden="true"
+                    />
+                  ) : series.swatch === "dashed" ? (
+                    <span
+                      className="inline-block h-0 w-3 border-t-2 border-dashed"
+                      style={{ borderColor: series.color }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span
+                      className="inline-block size-2 rounded-[2px]"
+                      style={{ backgroundColor: series.color }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{series.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Select
+            value={range}
+            onValueChange={(v) => v && setRange(v as DashboardTimeseriesRange)}
+          >
+            <SelectTrigger
+              className="h-8 w-[168px]"
+              size="sm"
+              aria-label="Time Range for Traffic Charts"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DASHBOARD_TIMESERIES_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-      ) : null}
+      </div>
 
       <p id="metrics-chart-summary" className="sr-only">
         {metricsSummaryText} A full numeric table of all buckets follows for
@@ -213,9 +288,7 @@ export function MetricsTimeseriesCharts({
       </p>
       <div className="sr-only">
         <table>
-          <caption>
-            Traffic metrics by time bucket ({rangeLabel})
-          </caption>
+          <caption>Traffic metrics by time bucket ({rangeLabel})</caption>
           <thead>
             <tr>
               <th scope="col">Bucket Label</th>
@@ -233,9 +306,7 @@ export function MetricsTimeseriesCharts({
                 <td>{row.requests}</td>
                 <td>{row.ok}</td>
                 <td>{row.err}</td>
-                <td>
-                  {row.successPct != null ? `${row.successPct}%` : "—"}
-                </td>
+                <td>{row.successPct != null ? `${row.successPct}%` : "—"}</td>
                 <td>{row.latency != null ? row.latency : "—"}</td>
               </tr>
             ))}
@@ -243,171 +314,166 @@ export function MetricsTimeseriesCharts({
         </table>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <figure
-          className="rounded-lg border p-3 pt-4"
-          aria-labelledby="chart-request-volume-title"
-          aria-describedby="metrics-chart-summary"
-        >
-          <p
-            id="chart-request-volume-title"
-            className="text-muted-foreground mb-2 text-xs font-medium tracking-wide"
-          >
-            Request Volume
-          </p>
-          <div className="h-[240px] w-full min-w-0" aria-hidden="true">
+      <figure
+        aria-labelledby="traffic-over-time-heading"
+        aria-describedby="metrics-chart-summary"
+        className="relative"
+      >
+        <div className="h-[260px] w-full min-w-0" aria-hidden="true">
+          {!anySeriesVisible ? (
+            <div className="text-muted-foreground flex h-full items-center justify-center text-xs">
+              Select a series above to display.
+            </div>
+          ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+              <ComposedChart
+                data={chartRows}
+                margin={{ top: 8, right: hasLatencyAxis ? 8 : 12, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid
+                  stroke={GRID_STROKE}
+                  strokeOpacity={0.65}
+                  strokeDasharray="3 3"
+                  vertical={false}
+                />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: axisMuted, fontSize: 10 }}
+                  tick={{ fill: AXIS_TICK, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
                   interval="preserveStartEnd"
-                  tickMargin={6}
+                  tickMargin={8}
                 />
                 <YAxis
-                  tick={{ fill: axisMuted, fontSize: 10 }}
+                  yAxisId="volume"
+                  hide={!hasVolumeAxis}
+                  tick={{ fill: AXIS_TICK, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
                   width={40}
                   allowDecimals={false}
                 />
+                <YAxis
+                  yAxisId="latency"
+                  orientation="right"
+                  hide={!hasLatencyAxis}
+                  tick={{ fill: AXIS_TICK, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={48}
+                  tickFormatter={(v: number) => `${v}ms`}
+                />
                 <Tooltip
                   labelFormatter={tooltipLabel}
-                  contentStyle={{
-                    background: "hsl(0 0% 10%)",
-                    border: "1px solid hsl(240 5% 26%)",
-                    borderRadius: 8,
-                    fontSize: 12,
+                  formatter={(value, name) => {
+                    if (value == null) return ["—", String(name)];
+                    if (name === "Latency") {
+                      return [`${value} ms`, String(name)];
+                    }
+                    if (typeof value === "number") {
+                      return [value.toLocaleString(), String(name)];
+                    }
+                    return [String(value), String(name)];
                   }}
-                  labelStyle={{ color: "hsl(0 0% 98%)" }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="requests"
-                  name="Requests"
-                  stroke={areaStroke}
-                  fill={areaFill}
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </figure>
-
-        <figure
-          className="rounded-lg border p-3 pt-4"
-          aria-labelledby="chart-success-errors-title"
-          aria-describedby="metrics-chart-summary"
-        >
-          <p
-            id="chart-success-errors-title"
-            className="text-muted-foreground mb-2 text-xs font-medium tracking-wide"
-          >
-            Success vs. Errors (Per Bucket)
-          </p>
-          <div className="h-[240px] w-full min-w-0" aria-hidden="true">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartRows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-                <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: axisMuted, fontSize: 10 }}
-                  interval="preserveStartEnd"
-                  tickMargin={6}
-                />
-                <YAxis tick={{ fill: axisMuted, fontSize: 10 }} width={40} allowDecimals={false} />
-                <Tooltip
-                  labelFormatter={tooltipLabel}
+                  cursor={{
+                    fill: "color-mix(in oklch, var(--muted) 55%, transparent)",
+                  }}
                   contentStyle={{
-                    background: "hsl(0 0% 10%)",
-                    border: "1px solid hsl(240 5% 26%)",
-                    borderRadius: 8,
+                    backgroundColor: "var(--popover)",
+                    color: "var(--popover-foreground)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 10,
                     fontSize: 12,
+                    boxShadow:
+                      "0 8px 24px -8px color-mix(in oklch, var(--foreground) 14%, transparent)",
+                  }}
+                  labelStyle={{
+                    color: "var(--foreground)",
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }}
+                  itemStyle={{
+                    color: "var(--popover-foreground)",
+                    padding: "1px 0",
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="ok" name="2xx–3xx" stackId="s" fill={okFill} />
-                <Bar dataKey="err" name="Other" stackId="s" fill={errFill} />
-              </BarChart>
+                {visibleSeries.ok ? (
+                  <Bar
+                    yAxisId="volume"
+                    dataKey="ok"
+                    name="2xx–3xx"
+                    stackId="status"
+                    fill={OK_FILL}
+                    fillOpacity={0.72}
+                    radius={visibleSeries.err ? [0, 0, 0, 0] : [3, 3, 0, 0]}
+                    maxBarSize={24}
+                  />
+                ) : null}
+                {visibleSeries.err ? (
+                  <Bar
+                    yAxisId="volume"
+                    dataKey="err"
+                    name="Errors"
+                    stackId="status"
+                    fill={ERR_FILL}
+                    fillOpacity={0.78}
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={24}
+                  />
+                ) : null}
+                {visibleSeries.requests ? (
+                  <Line
+                    yAxisId="volume"
+                    type="monotone"
+                    dataKey="requests"
+                    name="Volume"
+                    stroke={VOLUME_STROKE}
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 3.5, strokeWidth: 0, fill: VOLUME_STROKE }}
+                  />
+                ) : null}
+                {visibleSeries.latency ? (
+                  <Line
+                    yAxisId="latency"
+                    type="monotone"
+                    dataKey="latency"
+                    name="Latency"
+                    stroke={LATENCY_STROKE}
+                    strokeWidth={2}
+                    strokeDasharray="4 4"
+                    dot={false}
+                    activeDot={{ r: 3.5, strokeWidth: 0, fill: LATENCY_STROKE }}
+                    connectNulls
+                  />
+                ) : null}
+              </ComposedChart>
             </ResponsiveContainer>
-          </div>
-        </figure>
-      </div>
-
-      <figure
-        className="rounded-lg border p-3 pt-4"
-        aria-labelledby="chart-success-latency-title"
-        aria-describedby="metrics-chart-summary"
-      >
-        <p
-          id="chart-success-latency-title"
-          className="text-muted-foreground mb-2 text-xs font-medium tracking-wide"
-        >
-          Success Rate and Average Latency
-        </p>
-        <div className="h-[260px] w-full min-w-0" aria-hidden="true">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartRows} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-              <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={{ fill: axisMuted, fontSize: 10 }}
-                interval="preserveStartEnd"
-                tickMargin={6}
-              />
-              <YAxis
-                yAxisId="left"
-                domain={[0, 100]}
-                tick={{ fill: axisMuted, fontSize: 10 }}
-                width={36}
-                label={{ value: "% ok", angle: -90, position: "insideLeft", fill: axisMuted, fontSize: 10 }}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                tick={{ fill: axisMuted, fontSize: 10 }}
-                width={44}
-                label={{
-                  value: "ms",
-                  angle: 90,
-                  position: "insideRight",
-                  fill: axisMuted,
-                  fontSize: 10,
-                }}
-              />
-              <Tooltip
-                labelFormatter={tooltipLabel}
-                contentStyle={{
-                  background: "hsl(0 0% 10%)",
-                  border: "1px solid hsl(240 5% 26%)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line
-                yAxisId="left"
-                type="monotone"
-                dataKey="successPct"
-                name="Success %"
-                stroke={okFill}
-                dot={false}
-                strokeWidth={2}
-                connectNulls
-              />
-              <Line
-                yAxisId="right"
-                type="monotone"
-                dataKey="latency"
-                name="Avg latency"
-                stroke={latencyStroke}
-                dot={false}
-                strokeWidth={2}
-                connectNulls
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
+          )}
         </div>
       </figure>
+
+      {variant === "admin" && query.data && isAdminTimeseriesPayload(query.data) ? (
+        <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-xs">
+          <span>{query.data.data_source_note}</span>
+          {query.data.rollup_updated_at ? (
+            <span>
+              Last refresh:{" "}
+              <span className="text-foreground font-medium">
+                {formatLocalDateTime(query.data.rollup_updated_at)}
+              </span>
+            </span>
+          ) : (
+            <span>
+              No rollup rows yet — trigger{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-[0.7rem]">
+                POST /admin/analytics/rollup-refresh
+              </code>
+              .
+            </span>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

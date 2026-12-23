@@ -33,14 +33,19 @@ describe("env-banner", () => {
   });
 
   it("bannerMessage copy", () => {
-    expect(bannerMessage("local")).toContain("Local");
-    expect(bannerMessage("dev")).toContain("Development");
+    expect(bannerMessage("local")).toBe(
+      "Local environment — using local development data."
+    );
+    expect(bannerMessage("local")).not.toContain("Relaxed Limits");
+    expect(bannerMessage("dev")).toBe(
+      "Development environment — non-production data may be reset."
+    );
     expect(bannerMessage("prod")).toBe("");
   });
 
   it("adds backdrop blur to keep banner text readable", () => {
     expect(bannerClasses("local", false)).toContain(
-      "supports-backdrop-filter:backdrop-blur-[5rem]"
+      "supports-backdrop-filter:backdrop-blur-xl"
     );
     expect(bannerClasses("local", false)).toContain("bg-yellow-400/40");
     expect(bannerClasses("dev", false)).toContain("bg-red-500/28");

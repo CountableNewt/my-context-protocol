@@ -18,6 +18,9 @@ import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { formatLocalDateTime } from "@/lib/format-local-time";
 import type { RequestLog } from "@/lib/types";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { glassSurfaceClasses } from "@/lib/glass";
+import { pluralEn } from "@/lib/pluralize";
+import { CopyIcon } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -110,7 +113,12 @@ export function RequestLogsTable({ projectId }: RequestLogsTableProps) {
 
   if (!logs || logs.length === 0) {
     return (
-      <div className="rounded-lg border p-8 text-center text-muted-foreground">
+      <div
+        className={glassSurfaceClasses(
+          "subtle",
+          "rounded-xl p-8 text-center text-sm text-muted-foreground",
+        )}
+      >
         No request logs yet. MCP requests will appear here.
       </div>
     );
@@ -119,67 +127,87 @@ export function RequestLogsTable({ projectId }: RequestLogsTableProps) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-xs leading-snug">
-          Right-click a row to open the menu, then choose <span className="text-foreground">Copy Row</span>{" "}
-          (tab-separated, includes header). Use the button to copy every loaded row with a header for
-          spreadsheets.
+        <p className="text-muted-foreground text-xs tabular-nums">
+          {logs.length.toLocaleString()} recent{" "}
+          {pluralEn(logs.length, "request", "requests")}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={copyAll}>
+          <CopyIcon className="h-3.5 w-3.5" aria-hidden />
           Copy All Logs
         </Button>
       </div>
-      <Table>
-        <TableCaption className="sr-only">
-          Recent MCP request logs: timestamp, method, HTTP status, latency,
-          client id, and error details. Right-click a row for copy actions.
-        </TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Timestamp</TableHead>
-            <TableHead>Method</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Latency</TableHead>
-            <TableHead>Client</TableHead>
-            <TableHead>Error</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {logs.map((log) => (
-            <ContextMenu key={log.id}>
-              <ContextMenuTrigger
-                title="Right-click for row actions"
-                render={<TableRow className="cursor-context-menu" />}
-              >
-                <TableCell className="text-sm">
-                  {formatLocalDateTime(log.timestamp)}
-                </TableCell>
-                <TableCell className="font-mono text-sm">{log.method}</TableCell>
-                <TableCell>
-                  <Badge variant={statusBadgeVariant(log.status)}>{log.status}</Badge>
-                </TableCell>
-                <TableCell>{log.latency_ms ?? "-"} ms</TableCell>
-                <TableCell className="font-mono text-sm">{log.client_id ?? "-"}</TableCell>
-                <TableCell className="max-w-[280px] align-top text-sm">
-                  <span className="text-muted-foreground block font-mono text-xs">
-                    {log.error_code ?? "—"}
-                  </span>
-                  {log.error_message ? (
-                    <span
-                      className="text-destructive mt-0.5 line-clamp-4 whitespace-pre-wrap break-words"
-                      title={log.error_message}
-                    >
-                      {log.error_message}
+      <div className={glassSurfaceClasses("subtle", "overflow-hidden rounded-xl")}>
+        <Table>
+          <TableCaption className="sr-only">
+            Recent MCP request logs: timestamp, method, HTTP status, latency,
+            client id, error details, and copy actions.
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Timestamp</TableHead>
+              <TableHead>Method</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Latency</TableHead>
+              <TableHead>Client</TableHead>
+              <TableHead>Error</TableHead>
+              <TableHead className="w-10 text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {logs.map((log) => (
+              <ContextMenu key={log.id}>
+                <ContextMenuTrigger
+                  title="Right-click for row actions"
+                  render={<TableRow className="cursor-context-menu" />}
+                >
+                  <TableCell className="text-muted-foreground text-sm">
+                    {formatLocalDateTime(log.timestamp)}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">{log.method}</TableCell>
+                  <TableCell>
+                    <Badge variant={statusBadgeVariant(log.status)}>{log.status}</Badge>
+                  </TableCell>
+                  <TableCell className="tabular-nums">{log.latency_ms ?? "-"} ms</TableCell>
+                  <TableCell className="font-mono text-sm">{log.client_id ?? "-"}</TableCell>
+                  <TableCell className="max-w-[280px] align-top text-sm">
+                    <span className="text-muted-foreground block font-mono text-xs">
+                      {log.error_code ?? "—"}
                     </span>
-                  ) : null}
-                </TableCell>
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem onClick={() => copyRow(log)}>Copy Row</ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
-          ))}
-        </TableBody>
-      </Table>
+                    {log.error_message ? (
+                      <span
+                        className="text-destructive mt-0.5 line-clamp-4 whitespace-pre-wrap break-words"
+                        title={log.error_message}
+                      >
+                        {log.error_message}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="text-right align-middle">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Copy ${log.method} log row`}
+                      title="Copy row (TSV)"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        copyRow(log);
+                      }}
+                    >
+                      <CopyIcon className="size-3.5" aria-hidden />
+                    </Button>
+                  </TableCell>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <ContextMenuItem onClick={() => copyRow(log)}>Copy Row</ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { useIsMobile } from "@/hooks/use-mobile"
+import { glassEffectClasses } from "@/lib/glass"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -456,7 +457,7 @@ function Sidebar({
           data-slot="sidebar"
           data-mobile="true"
           className={cn(
-            "w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden",
+            "w-(--sidebar-width) p-0 text-sidebar-foreground [&>button]:hidden",
             SIDEBAR_PANEL_DURATION_CLASS,
             SIDEBAR_PANEL_EASE_CLASS,
             // Sheet defaults fade the whole panel; keep opacity up so row cascades read clearly.
@@ -526,12 +527,12 @@ function Sidebar({
             !peekGlassActive &&
             "z-40",
           // Edge peek: above in-flow chrome (header ~h-14) and banner.
-          peekGlassActive && collapsible === "offcanvas" && "z-[60] shadow-xl",
+          peekGlassActive && collapsible === "offcanvas" && "z-[60]",
           "data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : "border-glass-border group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className
         )}
         {...props}
@@ -550,7 +551,8 @@ function Sidebar({
               : undefined
           }
           className={cn(
-            "relative flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+            "relative flex size-full flex-col bg-sidebar/92 supports-backdrop-filter:bg-sidebar/76 group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+            glassEffectClasses("default"),
             // While the inset gap animates (peek → pinned), ease the panel to full opacity in lockstep.
             collapsible === "offcanvas" &&
               state === "expanded" &&
@@ -562,11 +564,10 @@ function Sidebar({
               ),
             peekGlassActive &&
               cn(
-                "supports-backdrop-filter:backdrop-blur-[6px]",
+                glassEffectClasses("elevated"),
                 "border-0 border-transparent",
-                // Soft top edge where the rail meets the env strip (diffused highlight, not a hard rule).
-                "shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07)]",
-                "bg-sidebar/50 supports-backdrop-filter:bg-sidebar/22",
+                "shadow-[var(--glass-specular),var(--glass-shadow-elevated)]",
+                "bg-popover/95 supports-backdrop-filter:bg-glass-elevated",
                 "opacity-100",
               ),
             // Offcanvas hides via `left` on the container only — do not fade this wrapper,
@@ -784,13 +785,14 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent/58 hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent/58 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent/58 data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:hover:bg-sidebar-accent [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding,background-color,color,box-shadow] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-foreground/[0.045] hover:text-sidebar-accent-foreground dark:hover:bg-white/[0.05] focus-visible:ring-2 active:bg-foreground/[0.06] active:text-sidebar-accent-foreground dark:active:bg-white/[0.07] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-foreground/[0.045] data-open:hover:text-sidebar-accent-foreground dark:data-open:hover:bg-white/[0.05] data-active:bg-white/88 data-active:font-medium data-active:text-sidebar-accent-foreground data-active:ring-1 data-active:ring-glass-border data-active:shadow-[var(--glass-specular),0_1px_2px_oklch(0_0_0/5%)] data-active:hover:bg-white/95 dark:data-active:bg-white/[0.09] dark:data-active:hover:bg-white/[0.12] dark:data-active:shadow-[var(--glass-specular),0_1px_2px_oklch(0_0_0/22%)] data-active:[&_svg]:text-brand [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
-        default: "hover:bg-sidebar-accent/58 hover:text-sidebar-accent-foreground",
+        default:
+          "hover:bg-foreground/[0.045] hover:text-sidebar-accent-foreground dark:hover:bg-white/[0.05]",
         outline:
-          "bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent/58 hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]",
+          "bg-glass-inset shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-foreground/[0.045] hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)] dark:hover:bg-white/[0.05]",
       },
       size: {
         default: "h-8 text-sm",
@@ -933,7 +935,7 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex h-6.5 min-w-0 -translate-x-px items-center gap-1.5 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent/58 hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent/58 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-active:hover:bg-sidebar-accent [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+          "flex h-6.5 min-w-0 -translate-x-px items-center gap-1.5 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-[background-color,color,box-shadow] group-data-[collapsible=icon]:hidden hover:bg-foreground/[0.045] hover:text-sidebar-accent-foreground dark:hover:bg-white/[0.05] focus-visible:ring-2 active:bg-foreground/[0.06] active:text-sidebar-accent-foreground dark:active:bg-white/[0.07] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-white/88 data-active:font-medium data-active:text-sidebar-accent-foreground data-active:ring-1 data-active:ring-glass-border data-active:shadow-[var(--glass-specular),0_1px_2px_oklch(0_0_0/5%)] data-active:hover:bg-white/95 dark:data-active:bg-white/[0.09] dark:data-active:hover:bg-white/[0.12] dark:data-active:shadow-[var(--glass-specular),0_1px_2px_oklch(0_0_0/22%)] [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
           className
         ),
       },

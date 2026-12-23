@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { repositoryProviderLabel, repositoryOwnerLabel } from "./project-connection-summary";
 import { RepositoryMigrationPreparation } from "./repository-migration-preparation";
@@ -279,13 +280,20 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
   }
 
   if (connectionError) {
-    return <Card><CardContent className="space-y-3 pt-6"><p role="alert">Could not load the repository connection.</p><Button onClick={() => refetchConnection()}>Retry connection</Button></CardContent></Card>;
+    return (
+      <Card className={glassSurfaceClasses("subtle", "rounded-xl ring-0")}>
+        <CardContent className="space-y-3 pt-6">
+          <p role="alert">Could not load the repository connection.</p>
+          <Button onClick={() => refetchConnection()}>Retry connection</Button>
+        </CardContent>
+      </Card>
+    );
   }
 
   if (connection && !showForm) {
     const automaticSync = Boolean(connection.webhook_id || connection.github_installation_configured);
     return (
-      <Card>
+      <Card className={glassSurfaceClasses("subtle", "rounded-xl ring-0")}>
         <CardHeader>
           <CardTitle>Repository Connection</CardTitle>
           <CardDescription>
@@ -295,24 +303,24 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <dl className="space-y-2 text-sm">
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-muted-foreground">Connected through</dt>
-              <dd className="font-medium">{repositoryProviderLabel(connection.provider)}</dd>
+              <dt className="text-muted-foreground text-xs">Connected through</dt>
+              <dd className="mt-0.5 font-medium">{repositoryProviderLabel(connection.provider)}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Repository</dt>
-              <dd className="font-medium">
+              <dt className="text-muted-foreground text-xs">Repository</dt>
+              <dd className="mt-0.5 font-medium break-all">
                 {repositoryOwnerLabel(connection)}/{connection.repo_name}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Branch</dt>
-              <dd className="font-medium">{connection.default_branch}</dd>
+              <dt className="text-muted-foreground text-xs">Branch</dt>
+              <dd className="mt-0.5 font-medium">{connection.default_branch}</dd>
             </div>
             {connection.provider !== "tangled" ? <div>
-              <dt className="text-muted-foreground">Change detection</dt>
-              <dd className="font-medium">
+              <dt className="text-muted-foreground text-xs">Change detection</dt>
+              <dd className="mt-0.5 font-medium">
                 {connection.github_installation_configured
                   ? "Configured through GitHub App"
                   : connection.webhook_id ? "Configured" : "Not configured (manual sync)"}
@@ -320,15 +328,15 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
             </div> : null}
           </dl>
           {connection.provider === "tangled" ? <TangledAutomaticSync projectId={projectId} repoOwner={connection.repo_owner} repoName={connection.repo_name} /> : null}
-          {connection.provider === "tangled" && connection.atproto_publication_completed === false && <div className="space-y-3 rounded-md border p-4">
-            <h3 className="font-medium">Finish ATProto migration</h3>
+          {connection.provider === "tangled" && connection.atproto_publication_completed === false && <div className="space-y-1.5 border-t border-border/45 pt-4">
+            <h3 className="text-sm font-medium">Finish ATProto migration</h3>
             <p className="text-muted-foreground text-sm">Your repository is connected. Select Move to private Space below to store your project’s MCP metadata privately in your ATProto account and verify it automatically.</p>
           </div>}
-          {syncPending && <div className="space-y-2"><p role="status" className="text-sm">Publishing the next batch automatically. The previous release remains active until completion.</p><Button variant="outline" onClick={() => setSyncPending(false)}>Pause automatic continuation</Button></div>}
+          {syncPending && <div className="space-y-2 border-t border-border/45 pt-4"><p role="status" className="text-sm">Publishing the next batch automatically. The previous release remains active until completion.</p><Button variant="outline" onClick={() => setSyncPending(false)}>Pause automatic continuation</Button></div>}
           {syncError && (
             <p className="text-destructive text-sm">{syncError}</p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/45 pt-4">
             <Button
               onClick={() => syncMutation.mutate()}
               disabled={syncMutation.isPending}
@@ -352,7 +360,7 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
 
   if (showForm) {
     return (
-      <Card>
+      <Card className={glassSurfaceClasses("subtle", "rounded-xl ring-0")}>
         <CardHeader>
           <CardTitle>{migrationSource ? "Step 1: Connect destination repository" : "Connect Repository"}</CardTitle>
           <CardDescription>
@@ -445,7 +453,7 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="branch">Default Branch</Label>
+                <Label htmlFor="branch">Default branch</Label>
                 <Input
                   id="branch"
                   {...register("branch", { onChange: () => setMigrationConfirmed(false) })}
@@ -537,7 +545,7 @@ export function RepoConnectionSection({ projectId, onReviewPublication }: RepoCo
   }
 
   return (
-    <Card>
+    <Card className={glassSurfaceClasses("subtle", "rounded-xl ring-0")}>
       <CardHeader>
         <CardTitle>Repository Connection</CardTitle>
         <CardDescription>

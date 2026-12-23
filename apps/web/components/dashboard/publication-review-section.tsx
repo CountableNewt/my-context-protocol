@@ -7,6 +7,7 @@ import { PublicationVerificationResult } from "./publication-verification-result
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { glassSurfaceClasses } from "@/lib/glass";
 
 export function PublicationReviewSection({ projectId, reviewRequest = 0 }: { projectId: string; reviewRequest?: number }) {
   const [conflict, setConflict] = useState<PublicationConflict | null>(null);
@@ -109,30 +110,30 @@ export function PublicationReviewSection({ projectId, reviewRequest = 0 }: { pro
     catch (error) { report(error, action.signal); }
     finally { if (!action.signal.aborted) setBusy(false); }
   }
-  return <Card id="atproto-records"><CardHeader><CardTitle>Private ATProto Space</CardTitle><CardDescription>Store project metadata in your own private Space.</CardDescription></CardHeader>
+  return <Card id="atproto-records" className={glassSurfaceClasses("subtle", "rounded-xl ring-0")}><CardHeader><CardTitle>Private ATProto Space</CardTitle><CardDescription>Store project metadata in your own private Space.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
-      <p className="text-sm">Migration stores MCP metadata in a private Space on your PDS. Git remains authoritative for skill files. Credentials stay in the application’s private store. Telemetry is optional.</p>
+      <p className="text-muted-foreground text-sm">Migration stores MCP metadata in a private Space on your PDS. Git remains authoritative for skill files. Credentials stay in the application’s private store. Telemetry is optional.</p>
       <div className="flex flex-wrap gap-2">
         <Button ref={publishButton} disabled={busy} onClick={publish}>{busy && !verifying ? "Moving records…" : publication ? "Continue migration" : "Move to private Space"}</Button>
         <Button variant="outline" disabled={busy} onClick={verify}>{verifying ? "Verifying records…" : "Verify records"}</Button>
       </div>
-      {progress && <p role="status">Migration: {progress.status}{progress.total !== undefined ? ` (${progress.completed ?? 0}/${progress.total})` : ""}.</p>}
+      {progress && <p role="status" className="text-sm">Migration: {progress.status}{progress.total !== undefined ? ` (${progress.completed ?? 0}/${progress.total})` : ""}.</p>}
       {verification?.project_id === projectId && <PublicationVerificationResult result={verification} />}
       {message && <p role="status" className="text-sm">{message}</p>}
       {busy && <Button variant="outline" onClick={() => { request.current?.abort(); setBusy(false); setVerifying(false); setMessage(verifying ? (progress?.status === "complete" ? "Verification canceled. Publication remains complete; verify records again to finish confirmation." : "Verification canceled. No records were published by this check.") : "Migration paused. Continue migration to resume safely."); }}>{verifying ? "Cancel verification" : "Pause migration"}</Button>}
-      <details className="space-y-3">
-        <summary className="cursor-pointer text-sm">Advanced</summary>
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={includeTelemetry} disabled={busy || publication !== null} onChange={(event) => { setIncludeTelemetry(event.target.checked); setReview(null); setProgress(null); setVerification(null); }} />Include telemetry and request history in this private Space</label>
-        <p className="text-muted-foreground text-sm">Telemetry collection requires separate consent. Without it, existing telemetry and request history remain in the private application store.</p>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={reconcile}>Reconcile owner records</Button><Button variant="outline" disabled={busy} onClick={inspectConflict}>Inspect publication conflict</Button></div>
-        {conflict && <div className="space-y-3 rounded-md border p-3">
-          <p>Conflict status: {conflict.status}</p>{conflict.status === "resumable" && <p className="text-sm">This mutation can still resume safely. Continue the original operation instead of discarding it.</p>}
-          {conflict.status !== "none" && <><pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(conflict, null, 2)}</pre><p className="text-sm">Discarding abandons this pending local mutation and retains the current owner records. Inspect both digests before proceeding.</p><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={discardConsent} disabled={busy} onChange={(event) => setDiscardConsent(event.target.checked)} />I reviewed this conflict and want to discard this pending mutation.</label><Button variant="destructive" disabled={busy || conflict.status !== "superseded" || !discardConsent || !conflict.intent_id || !conflict.current_manifest_cid} onClick={discardConflict}>Discard reviewed pending mutation</Button></>}
+      <details className="space-y-3 border-t border-border/45 pt-3">
+        <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium transition-colors">Advanced</summary>
+        <label className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={includeTelemetry} disabled={busy || publication !== null} onChange={(event) => { setIncludeTelemetry(event.target.checked); setReview(null); setProgress(null); setVerification(null); }} />Include telemetry and request history in this private Space</label>
+        <p className="text-muted-foreground text-xs">Telemetry collection requires separate consent. Without it, existing telemetry and request history remain in the private application store.</p>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={reconcile}>Reconcile owner records</Button><Button variant="outline" size="sm" disabled={busy} onClick={inspectConflict}>Inspect publication conflict</Button></div>
+        {conflict && <div className={glassSurfaceClasses("subtle", "space-y-3 rounded-lg p-3.5")}>
+          <p className="text-sm font-medium">Conflict status: {conflict.status}</p>{conflict.status === "resumable" && <p className="text-sm">This mutation can still resume safely. Continue the original operation instead of discarding it.</p>}
+          {conflict.status !== "none" && <><pre className="overflow-auto whitespace-pre-wrap break-all rounded-md border border-border/45 bg-background/35 p-2.5 font-mono text-xs">{JSON.stringify(conflict, null, 2)}</pre><p className="text-muted-foreground text-xs">Discarding abandons this pending local mutation and retains the current owner records. Inspect both digests before proceeding.</p><label className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={discardConsent} disabled={busy} onChange={(event) => setDiscardConsent(event.target.checked)} />I reviewed this conflict and want to discard this pending mutation.</label><Button variant="destructive" size="sm" disabled={busy || conflict.status !== "superseded" || !discardConsent || !conflict.intent_id || !conflict.current_manifest_cid} onClick={discardConflict}>Discard reviewed pending mutation</Button></>}
         </div>}
-        {review && <details><summary className="cursor-pointer text-sm">Migration details</summary>
-          <p className="text-sm">{review.entry_count} records in <code className="break-all">{review.space_uri}</code> for <span className="break-all">{review.owner_did}</span>. Digest: <code className="break-all">{review.digest}</code></p>
+        {review && <details className="space-y-2"><summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium transition-colors">Migration details</summary>
+          <p className="text-sm">{review.entry_count} records in <code className="break-all font-mono text-xs">{review.space_uri}</code> for <span className="break-all">{review.owner_did}</span>. Digest: <code className="break-all font-mono text-xs">{review.digest}</code></p>
           {review.warnings.map((warning, i) => <p key={`${i}-${warning}`} className="text-sm">{warning}</p>)}
-          <pre className="my-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{review.entries_json}</pre>
+          <pre className={glassSurfaceClasses("subtle", "my-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg p-3 font-mono text-xs")}>{review.entries_json}</pre>
         </details>}
       </details>
     </CardContent>

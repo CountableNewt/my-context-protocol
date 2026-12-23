@@ -23,6 +23,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { pluralEn } from "@/lib/pluralize";
 import type { CompiledSkill, ValidationErrorEntry } from "@/lib/types";
@@ -153,6 +155,7 @@ export function ReleaseValidationDialog({
   onNavigateToMcpEditor,
 }: ReleaseValidationDialogProps) {
   const [showFullSummary, setShowFullSummary] = useState(false);
+  const [activeTab, setActiveTab] = useState<"errors" | "warnings">("errors");
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["release-validation", projectId, releaseId],
@@ -170,27 +173,114 @@ export function ReleaseValidationDialog({
     onNavigateToMcpEditor?.(target);
   }
 
+  const warnings = data?.warnings ?? [];
+  const errors = data?.errors ?? [];
+  const hasBoth = errors.length > 0 && warnings.length > 0;
+
+  const warningsTable = (
+    <div className="shrink-0 space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3">
+      <p className="text-muted-foreground text-xs leading-snug">
+        Ingested with notices — add YAML front matter or review metadata in the repo.
+      </p>
+      <div className="overflow-hidden rounded-md border border-amber-500/25 bg-background/40">
+        <Table className="table-fixed">
+          <TableCaption className="sr-only">
+            Validation warnings by skill path and message.
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[34%] font-medium whitespace-normal">Path</TableHead>
+              <TableHead className="font-medium whitespace-normal">Details</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {warnings.map((w, i) => (
+              <TableRow key={`w-${w.path}-${i}`}>
+                <TableCell className="w-[34%] min-w-0 align-top whitespace-normal break-all font-mono text-xs">
+                  {w.path}
+                </TableCell>
+                <TableCell className="min-w-0 align-top whitespace-normal break-words text-sm leading-snug">
+                  <StructuredValidationEntryCell
+                    entry={w}
+                    compiledSkills={compiledSkills}
+                    onFixInMcp={onNavigateToMcpEditor ? handleFixInMcp : undefined}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+
+  const errorsTable = (
+    <div className="overflow-hidden rounded-lg border border-destructive/45 bg-destructive/10">
+      <Table className="table-fixed">
+        <TableCaption className="sr-only">
+          Validation errors by path or source and message.
+        </TableCaption>
+        <TableHeader>
+          <TableRow className="border-destructive/20 bg-destructive/5 hover:bg-destructive/5">
+            <TableHead className="w-[34%] font-medium whitespace-normal">
+              Path / source
+            </TableHead>
+            <TableHead className="font-medium whitespace-normal">Details</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {errors.map((e, i) => (
+            <TableRow
+              key={`${e.path}-${i}`}
+              className="border-destructive/15 hover:bg-destructive/5"
+            >
+              <TableCell className="w-[34%] min-w-0 align-top whitespace-normal break-all font-mono text-xs text-foreground">
+                {e.path}
+              </TableCell>
+              <TableCell className="min-w-0 align-top whitespace-normal break-words text-sm leading-snug text-foreground">
+                <StructuredValidationEntryCell
+                  entry={e}
+                  compiledSkills={compiledSkills}
+                  onFixInMcp={onNavigateToMcpEditor ? handleFixInMcp : undefined}
+                />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setShowFullSummary(false);
+        if (!next) {
+          setShowFullSummary(false);
+          setActiveTab("errors");
+        }
         onOpenChange(next);
       }}
     >
       <DialogContent className="grid max-h-[min(92vh,100dvh)] min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden p-6">
         <div className="min-w-0">
-          <DialogHeader className="space-y-2">
+          <DialogHeader className="space-y-1.5">
             <DialogTitle>Release Errors — {releaseLabel}</DialogTitle>
             <DialogDescription>
-              Validation report and pipeline messages for this release. Fix skills in the repo
-              and sync again, or adjust MCP metadata if exposure is wrong.
+              Fix skill errors in the repository and re-sync, or update MCP metadata directly.
             </DialogDescription>
           </DialogHeader>
           {pipelineSummary?.trim() ? (
-            <div className="mt-4 space-y-2 rounded-lg border bg-muted/40 p-3">
+            <div
+              className={glassSurfaceClasses(
+                "subtle",
+                "mt-3 space-y-2 rounded-lg p-3",
+              )}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium text-muted-foreground">Ingest / Pipeline Summary</p>
+                <p className="text-muted-foreground text-xs font-medium">
+                  Ingest / pipeline summary
+                </p>
                 <Button
                   type="button"
                   variant="ghost"
@@ -224,104 +314,71 @@ export function ReleaseValidationDialog({
               ) : null}
             </div>
           ) : data ? (
-            <div className="flex flex-col gap-4">
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">Report</span>
-              <Badge
-                variant={data.is_valid ? "default" : "destructive"}
-                className={
-                  data.is_valid
-                    ? undefined
-                    : "border-destructive/50 bg-destructive/10 text-destructive dark:bg-destructive/10"
-                }
-              >
-                {data.is_valid ? "valid" : "invalid"}
-              </Badge>
-              <span className="text-muted-foreground text-sm">
-                {data.errors.length.toLocaleString()}{" "}
-                {pluralEn(data.errors.length, "error", "errors")}
-              </span>
-              {(data.warnings?.length ?? 0) > 0 ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">Report</span>
+                <Badge
+                  variant={data.is_valid ? "default" : "destructive"}
+                  className={
+                    data.is_valid
+                      ? undefined
+                      : "border-destructive/50 bg-destructive/10 text-destructive dark:bg-destructive/10"
+                  }
+                >
+                  {data.is_valid ? "valid" : "invalid"}
+                </Badge>
                 <span className="text-muted-foreground text-sm">
-                  · {(data.warnings?.length ?? 0).toLocaleString()}{" "}
-                  {pluralEn(data.warnings?.length ?? 0, "warning", "warnings")}
+                  {errors.length.toLocaleString()}{" "}
+                  {pluralEn(errors.length, "error", "errors")}
                 </span>
-              ) : null}
-            </div>
-            {(data.warnings?.length ?? 0) > 0 ? (
-              <div className="shrink-0 space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3">
-                <p className="text-sm font-medium text-amber-950 dark:text-amber-100">Warnings</p>
-                <p className="text-muted-foreground text-xs leading-snug">
-                  These skills were ingested but may need attention (for example, add YAML front matter in the
-                  repo).
-                </p>
-                <Table className="table-fixed">
-                  <TableCaption className="sr-only">
-                    Validation warnings by skill path and message.
-                  </TableCaption>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[34%] font-medium whitespace-normal">Path</TableHead>
-                      <TableHead className="font-medium whitespace-normal">Details</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(data.warnings ?? []).map((w, i) => (
-                      <TableRow key={`w-${w.path}-${i}`}>
-                        <TableCell className="w-[34%] min-w-0 align-top whitespace-normal break-all font-mono text-xs">
-                          {w.path}
-                        </TableCell>
-                        <TableCell className="min-w-0 align-top whitespace-normal break-words text-sm leading-snug">
-                          <StructuredValidationEntryCell
-                            entry={w}
-                            compiledSkills={compiledSkills}
-                            onFixInMcp={onNavigateToMcpEditor ? handleFixInMcp : undefined}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                {warnings.length > 0 ? (
+                  <span className="text-muted-foreground text-sm">
+                    · {warnings.length.toLocaleString()}{" "}
+                    {pluralEn(warnings.length, "warning", "warnings")}
+                  </span>
+                ) : null}
               </div>
-            ) : null}
-            {data.errors.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No structured errors.</p>
-            ) : (
-              <div className="overflow-hidden rounded-lg border border-destructive/50 bg-destructive/10">
-                <Table className="table-fixed">
-                  <TableCaption className="sr-only">
-                    Validation errors by path or source and message.
-                  </TableCaption>
-                  <TableHeader>
-                    <TableRow className="border-destructive/20 bg-destructive/5 hover:bg-destructive/5">
-                      <TableHead className="w-[34%] font-medium whitespace-normal">
-                        Path / Source
-                      </TableHead>
-                      <TableHead className="font-medium whitespace-normal">Details</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.errors.map((e, i) => (
-                      <TableRow
-                        key={`${e.path}-${i}`}
-                        className="border-destructive/15 hover:bg-destructive/5"
-                      >
-                        <TableCell className="w-[34%] min-w-0 align-top whitespace-normal break-all font-mono text-xs text-foreground">
-                          {e.path}
-                        </TableCell>
-                        <TableCell className="min-w-0 align-top whitespace-normal break-words text-sm leading-snug text-foreground">
-                          <StructuredValidationEntryCell
-                            entry={e}
-                            compiledSkills={compiledSkills}
-                            onFixInMcp={onNavigateToMcpEditor ? handleFixInMcp : undefined}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+              {hasBoth ? (
+                <Tabs
+                  value={activeTab}
+                  onValueChange={(value) => {
+                    if (value === "errors" || value === "warnings") {
+                      setActiveTab(value);
+                    }
+                  }}
+                >
+                  <TabsList>
+                    <TabsTrigger value="errors">
+                      Errors ({errors.length.toLocaleString()})
+                    </TabsTrigger>
+                    <TabsTrigger value="warnings">
+                      Warnings ({warnings.length.toLocaleString()})
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="errors" className="mt-3">
+                    {errorsTable}
+                  </TabsContent>
+                  <TabsContent value="warnings" className="mt-3">
+                    {warningsTable}
+                  </TabsContent>
+                </Tabs>
+              ) : (
+                <>
+                  {warnings.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
+                        Warnings
+                      </p>
+                      {warningsTable}
+                    </div>
+                  ) : null}
+                  {errors.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">No structured errors.</p>
+                  ) : (
+                    errorsTable
+                  )}
+                </>
+              )}
             </div>
           ) : null}
         </div>

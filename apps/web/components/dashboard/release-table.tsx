@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ReleaseStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { shortCommitLabel } from "@/lib/commit-display";
 import { pluralEn } from "@/lib/pluralize";
@@ -285,246 +286,225 @@ function ProjectReleaseTable({ projectId }: ReleaseTableProps) {
 
   if (!releases || releases.length === 0) {
     return (
-      <div className="rounded-lg border p-8 text-center text-muted-foreground">
+      <div
+        className={glassSurfaceClasses(
+          "subtle",
+          "rounded-xl p-8 text-center text-sm text-muted-foreground",
+        )}
+      >
         No releases yet. Connect a repository and push to create your first
         release.
       </div>
     );
   }
 
-  const failedReleaseCount = releases.filter(
-    (r) => r.status === "failed",
-  ).length;
-
   return (
     <div className="space-y-4">
-      <Table>
-        <TableCaption className="sr-only">
-          Project releases: commit, status, created time, pipeline errors, MCP
-          metadata health summaries, and actions including activate and MCP
-          metadata editor.
-        </TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Commit</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Created</TableHead>
-            <TableHead>Error</TableHead>
-            <TableHead className="w-[140px]">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {releases.map((release) => {
-            const errSummary = release.error_summary?.trim();
-            const mcBlock = release.mcp_metadata_blocking_skills ?? 0;
-            const mcWarn = release.mcp_metadata_warning_skills ?? 0;
-            const hasMcpMetadataIssues = mcBlock > 0 || mcWarn > 0;
-            // Top-align only when content is tall or multi-part; warn-only MCP uses align-middle so the card centers in the row.
-            const activationError = activationErrors[release.id];
-            const useTopErrorCell =
-              Boolean(errSummary) || mcBlock > 0 || Boolean(activationError);
-            const bodyChanges = release.skill_body_changes_count ?? 0;
+      <div className={glassSurfaceClasses("subtle", "overflow-hidden rounded-xl")}>
+        <Table>
+          <TableCaption className="sr-only">
+            Project releases: commit, status, created time, pipeline errors, MCP
+            metadata health summaries, and actions including activate and MCP
+            metadata editor.
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Commit</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Created</TableHead>
+              <TableHead>Error</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {releases.map((release) => {
+              const errSummary = release.error_summary?.trim();
+              const mcBlock = release.mcp_metadata_blocking_skills ?? 0;
+              const mcWarn = release.mcp_metadata_warning_skills ?? 0;
+              const hasMcpMetadataIssues = mcBlock > 0 || mcWarn > 0;
+              const activationError = activationErrors[release.id];
+              const useTopErrorCell =
+                Boolean(errSummary) || mcBlock > 0 || Boolean(activationError);
+              const bodyChanges = release.skill_body_changes_count ?? 0;
 
-            return (
-              <TableRow key={release.id}>
-                <TableCell className="font-mono text-sm align-middle">
-                  <div className="flex flex-wrap items-start justify-start gap-1.5">
-                    <span>{shortCommitLabel(release.commit_sha)}</span>
-                    {bodyChanges > 0 ? (
-                      <button
-                        type="button"
-                        className={cn(
-                          badgeVariants({ variant: "outline" }),
-                          "h-5 cursor-pointer px-1.5 text-[0.65rem] font-normal hover:bg-muted/80",
-                        )}
-                        onClick={() => {
-                          setBodyDiffCtx({
-                            releaseId: release.id,
-                            label: shortCommitLabel(release.commit_sha),
-                          });
-                          setBodyDiffOpen(true);
-                        }}
-                        aria-label={`View ${bodyChanges} SKILL body ${pluralEn(bodyChanges, "change", "changes")} vs. prior release for ${shortCommitLabel(release.commit_sha)}`}
-                      >
-                        {bodyChanges}{" "}
-                        {pluralEn(bodyChanges, "body change", "body changes")}
-                      </button>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell className="align-middle">
-                  <div className="flex flex-wrap items-start justify-start gap-1.5">
-                    <Badge variant={statusVariant(release.status)}>
-                      {release.status}
-                    </Badge>
-                    {release.is_active ? (
-                      <Badge
-                        variant="default"
-                        className="border border-primary/30 bg-primary/15 text-primary"
-                      >
-                        Active
+              return (
+                <TableRow key={release.id}>
+                  <TableCell className="font-mono text-sm align-middle">
+                    <div className="flex flex-wrap items-center justify-start gap-1.5">
+                      <span>{shortCommitLabel(release.commit_sha)}</span>
+                      {bodyChanges > 0 ? (
+                        <button
+                          type="button"
+                          className={cn(
+                            badgeVariants({ variant: "outline" }),
+                            "h-5 cursor-pointer px-1.5 text-[0.65rem] font-normal hover:bg-muted/80",
+                          )}
+                          onClick={() => {
+                            setBodyDiffCtx({
+                              releaseId: release.id,
+                              label: shortCommitLabel(release.commit_sha),
+                            });
+                            setBodyDiffOpen(true);
+                          }}
+                          aria-label={`View ${bodyChanges} SKILL body ${pluralEn(bodyChanges, "change", "changes")} vs. prior release for ${shortCommitLabel(release.commit_sha)}`}
+                        >
+                          {bodyChanges}{" "}
+                          {pluralEn(bodyChanges, "body change", "body changes")}
+                        </button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="align-middle">
+                    <div className="flex flex-wrap items-center justify-start gap-1.5">
+                      <Badge variant={statusVariant(release.status)}>
+                        {release.status}
                       </Badge>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell className="align-middle">
-                  {formatLocalDateTime(release.created_at)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "max-w-[14rem] whitespace-normal sm:max-w-[18rem]",
-                    useTopErrorCell ? "align-top" : "align-middle",
-                  )}
-                >
-                  <div className="flex flex-col items-start gap-2 text-left">
-                    {activationError ? (
-                      <div
-                        role="alert"
-                        className="w-full space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-sm text-destructive"
-                      >
-                        <p className="whitespace-pre-wrap break-words">
-                          <span className="font-medium">Activation failed.</span>{" "}
-                          {activationError.message}
-                        </p>
-                        {activationError.needsMetadataReview ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openMcpToFirstBlockingSkill(release.id)}
-                          >
-                            Review MCP Metadata
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {errSummary ? (
-                      <button
-                        type="button"
-                        onClick={() => openValidationDialog(release)}
-                        className="group w-full max-w-full rounded-md text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <p className="text-muted-foreground line-clamp-2 text-sm leading-snug whitespace-pre-wrap break-words">
-                          {errSummary}
-                        </p>
-                        <span className="mt-1 inline-block text-xs font-medium text-primary underline-offset-4 group-hover:underline">
-                          View Full Report
-                        </span>
-                      </button>
-                    ) : release.status === "failed" ? (
-                      <button
-                        type="button"
-                        onClick={() => openValidationDialog(release)}
-                        className="text-left text-sm font-medium text-primary underline-offset-4 hover:underline"
-                      >
-                        View Details
-                      </button>
-                    ) : null}
-                    {hasMcpMetadataIssues ? (
-                      <>
-                        {mcBlock > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openMcpToFirstBlockingSkill(release.id)
-                            }
-                            className={cn(
-                              "w-fit max-w-full rounded-md border px-2.5 py-2 text-left text-xs leading-snug transition-colors",
-                              "border-destructive/50 bg-destructive/10 text-destructive",
-                              "hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                            )}
-                          >
-                            <p className="font-medium">
-                              {mcpBlockingPublishLabel(mcBlock)}
-                            </p>
-                            {mcWarn > 0 ? (
-                              <p className="mt-1 text-[0.7rem] font-medium text-amber-900/95 dark:text-amber-100/95">
-                                {mcpWarningOnlyMoreLabel(mcWarn)}
+                      {release.is_active ? (
+                        <Badge
+                          variant="default"
+                          className="border border-primary/30 bg-primary/15 text-primary"
+                        >
+                          Active
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground align-middle text-sm">
+                    {formatLocalDateTime(release.created_at)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "max-w-[14rem] whitespace-normal sm:max-w-[18rem]",
+                      useTopErrorCell ? "align-top" : "align-middle",
+                    )}
+                  >
+                    <div className="flex flex-col items-start gap-1.5 text-left">
+                      {activationError ? (
+                        <div
+                          role="alert"
+                          className="w-full space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-sm text-destructive"
+                        >
+                          <p className="whitespace-pre-wrap break-words">
+                            <span className="font-medium">Activation failed.</span>{" "}
+                            {activationError.message}
+                          </p>
+                          {activationError.needsMetadataReview ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openMcpToFirstBlockingSkill(release.id)}
+                            >
+                              Review MCP Metadata
+                            </Button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {errSummary ? (
+                        <button
+                          type="button"
+                          onClick={() => openValidationDialog(release)}
+                          className="group w-full max-w-full rounded-md text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <p className="text-muted-foreground line-clamp-2 text-sm leading-snug whitespace-pre-wrap break-words">
+                            {errSummary}
+                          </p>
+                          <span className="mt-0.5 inline-block text-xs font-medium text-primary underline-offset-4 group-hover:underline">
+                            View Full Report
+                          </span>
+                        </button>
+                      ) : release.status === "failed" ? (
+                        <button
+                          type="button"
+                          onClick={() => openValidationDialog(release)}
+                          className="text-left text-sm font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          View Details
+                        </button>
+                      ) : null}
+                      {hasMcpMetadataIssues ? (
+                        <>
+                          {mcBlock > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openMcpToFirstBlockingSkill(release.id)
+                              }
+                              className={cn(
+                                "w-fit max-w-full rounded-md border px-2.5 py-1.5 text-left text-xs leading-snug transition-colors",
+                                "border-destructive/50 bg-destructive/10 text-destructive",
+                                "hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                              )}
+                            >
+                              <p className="font-medium">
+                                {mcpBlockingPublishLabel(mcBlock)}
                               </p>
-                            ) : null}
-                          </button>
-                        ) : null}
-                        {mcBlock === 0 && mcWarn > 0 ? (
-                          <div className="w-fit max-w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-left text-xs leading-snug text-amber-950 dark:text-amber-50">
-                            <p className="font-medium text-amber-900 dark:text-amber-100">
-                              {mcpNeedsReviewLabel(mcWarn)}
-                            </p>
-                          </div>
-                        ) : null}
-                      </>
-                    ) : null}
-                    {!errSummary &&
-                    release.status !== "failed" &&
-                    !hasMcpMetadataIssues &&
-                    !activationError ? (
-                      <span className="text-muted-foreground text-sm">—</span>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell className="align-middle">
-                  <div className="flex w-full min-w-0 flex-col gap-1">
-                    {release.status === "ready" && !release.is_active ? (
+                              {mcWarn > 0 ? (
+                                <p className="mt-0.5 text-[0.7rem] font-medium text-amber-900/95 dark:text-amber-100/95">
+                                  {mcpWarningOnlyMoreLabel(mcWarn)}
+                                </p>
+                              ) : null}
+                            </button>
+                          ) : null}
+                          {mcBlock === 0 && mcWarn > 0 ? (
+                            <div className="w-fit max-w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-left text-xs leading-snug text-amber-950 dark:text-amber-50">
+                              <p className="font-medium text-amber-900 dark:text-amber-100">
+                                {mcpNeedsReviewLabel(mcWarn)}
+                              </p>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                      {!errSummary &&
+                      release.status !== "failed" &&
+                      !hasMcpMetadataIssues &&
+                      !activationError ? (
+                        <span className="text-muted-foreground text-sm">—</span>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right align-middle">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {release.status === "ready" && !release.is_active ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => activateMutation.mutate(release.id)}
+                          disabled={activateMutation.isPending}
+                        >
+                          Activate
+                        </Button>
+                      ) : null}
                       <Button
                         size="sm"
                         variant="outline"
-                        className="w-full"
-                        onClick={() => activateMutation.mutate(release.id)}
-                        disabled={activateMutation.isPending}
+                        onClick={() => {
+                          setMcpInitialFocus(null);
+                          setMetaReleaseId(release.id);
+                          setMetaOpen(true);
+                        }}
+                        aria-label={
+                          hasMcpMetadataIssues
+                            ? [
+                                "MCP Metadata",
+                                mcBlock > 0 ? mcpBlockingPublishLabel(mcBlock) : null,
+                                mcWarn > 0 ? mcpNeedsReviewLabel(mcWarn) : null,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")
+                            : "MCP Metadata"
+                        }
                       >
-                        Activate
+                        MCP Metadata
                       </Button>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => {
-                        setMcpInitialFocus(null);
-                        setMetaReleaseId(release.id);
-                        setMetaOpen(true);
-                      }}
-                      aria-label={
-                        hasMcpMetadataIssues
-                          ? [
-                              "MCP Metadata",
-                              mcBlock > 0 ? mcpBlockingPublishLabel(mcBlock) : null,
-                              mcWarn > 0 ? mcpNeedsReviewLabel(mcWarn) : null,
-                            ]
-                              .filter(Boolean)
-                              .join(", ")
-                          : "MCP Metadata"
-                      }
-                    >
-                      MCP Metadata
-                    </Button>
-                    {release.status === "failed" &&
-                    !release.error_summary?.trim() ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                        onClick={() => openValidationDialog(release)}
-                      >
-                        Errors
-                      </Button>
-                    ) : null}
-                  </div>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {failedReleaseCount > 0 ? (
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          {failedReleaseCount.toLocaleString()} failed{" "}
-          {pluralEn(failedReleaseCount, "release", "releases")}{" "}
-          {pluralEn(failedReleaseCount, "shows", "show")} a short error in the
-          table — click{" "}
-          <span className="font-medium text-foreground">View Full Report</span>{" "}
-          to open the validation dialog.
-        </p>
-      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
       <ReleaseSkillMetadataDialog
         projectId={projectId}
         releaseId={metaReleaseId}

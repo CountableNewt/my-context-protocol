@@ -38,6 +38,7 @@ import { MYCONTEXT_CATALOG_TOOL_NAME } from "@/lib/mcp-tool-names";
 import type { ApiKey } from "@/lib/types";
 import { ApiError, formatApiErrorDetail } from "@/lib/api";
 import { toastError, toastSuccess } from "@/lib/toast";
+import { glassSurfaceClasses } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 const API_KEY_NAME_MAX_LEN = 64;
@@ -203,118 +204,121 @@ export function ApiKeyManager({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div className="text-muted-foreground space-y-1 text-sm">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="text-muted-foreground space-y-0.5 text-sm">
           <p>
-            API keys authenticate MCP clients. Store them securely—you won&apos;t
-            see the full key again.
+            Bearer keys authenticate MCP clients and are shown once on creation.
+            {mcpOAuthEnabled ? " OAuth is also available in Overview → Connect." : ""}
           </p>
-          <p>
-            For agents: call MCP tool{" "}
+          <p className="text-xs">
+            Agents can call{" "}
             <code className="font-mono text-xs">{MYCONTEXT_CATALOG_TOOL_NAME}</code>{" "}
-            first for a markdown overview of this project&apos;s tools, resources, and prompts.
+            for this project&apos;s skill catalog.
           </p>
-          {mcpOAuthEnabled ? (
-            <p>
-              OAuth is also available on your MCP host for supported clients (see the{" "}
-              <strong className="font-medium text-foreground">Connect</strong> section on
-              Overview). API keys continue to work unchanged.
-            </p>
-          ) : null}
         </div>
-        <Button type="button" onClick={openCreateDialog} className="shrink-0 self-start sm:self-end">
-          <KeyIcon className="h-4 w-4" aria-hidden />
-          Create API Key
-        </Button>
+        <div className="flex flex-wrap items-center gap-3 self-start md:shrink-0 md:self-center">
+          <label className="text-muted-foreground flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary h-4 w-4 rounded border"
+              checked={showRevoked}
+              onChange={(e) => setShowRevoked(e.target.checked)}
+            />
+            Show Revoked Keys
+          </label>
+          <Button type="button" onClick={openCreateDialog} className="shrink-0">
+            <KeyIcon className="h-4 w-4" aria-hidden />
+            Create API Key
+          </Button>
+        </div>
       </div>
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-        <input
-          type="checkbox"
-          className="accent-primary h-4 w-4 rounded border"
-          checked={showRevoked}
-          onChange={(e) => setShowRevoked(e.target.checked)}
-        />
-        Show Revoked Keys
-      </label>
       {keys && keys.length > 0 ? (
-        <Table>
-          <TableCaption className="sr-only">
-            API keys for this project: display name, key prefix, status, usage
-            times, and actions.
-          </TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Prefix</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Last Used</TableHead>
-              <TableHead className="text-end">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {keys.map((key) => (
-              <TableRow key={key.id}>
-                <TableCell>{getApiKeyDisplayName(key.name)}</TableCell>
-                <TableCell className="font-mono text-sm">
-                  {key.key_prefix}...
-                </TableCell>
-                <TableCell>
-                  <Badge variant={key.status === "active" ? "default" : "secondary"}>
-                    {key.status}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {formatLocalDateTime(key.created_at)}
-                </TableCell>
-                <TableCell>
-                  {key.last_used_at
-                    ? formatLocalDateTime(key.last_used_at)
-                    : "Never"}
-                </TableCell>
-                <TableCell className="text-end">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8"
-                      disabled={key.status !== "active"}
-                      onClick={() => {
-                        setRenameName(key.name ?? "");
-                        setRenameTarget(key);
-                      }}
-                    >
-                      <PencilIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
-                      Rename
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      disabled={key.status !== "active"}
-                      onClick={() => setRevokeTarget(key)}
-                    >
-                      <BanIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
-                      Revoke
-                    </Button>
-                  </div>
-                </TableCell>
+        <div className={glassSurfaceClasses("subtle", "overflow-hidden rounded-xl")}>
+          <Table>
+            <TableCaption className="sr-only">
+              API keys for this project: display name, key prefix, status, usage
+              times, and actions.
+            </TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Prefix</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead className="text-end">Actions</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {keys.map((key) => (
+                <TableRow key={key.id}>
+                  <TableCell className="font-medium">
+                    {getApiKeyDisplayName(key.name)}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">
+                    {key.key_prefix}...
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={key.status === "active" ? "default" : "secondary"}>
+                      {key.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {formatLocalDateTime(key.created_at)}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {key.last_used_at
+                      ? formatLocalDateTime(key.last_used_at)
+                      : "Never"}
+                  </TableCell>
+                  <TableCell className="text-end">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        disabled={key.status !== "active"}
+                        onClick={() => {
+                          setRenameName(key.name ?? "");
+                          setRenameTarget(key);
+                        }}
+                      >
+                        <PencilIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
+                        Rename
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={key.status !== "active"}
+                        onClick={() => setRevokeTarget(key)}
+                      >
+                        <BanIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
+                        Revoke
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       ) : (
-        <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-          <p>
+        <div
+          className={glassSurfaceClasses(
+            "subtle",
+            "rounded-xl border-dashed p-8 text-center text-muted-foreground",
+          )}
+        >
+          <p className="text-sm">
             {mcpOAuthEnabled
-              ? "No API keys to show here. Create one for Bearer auth, or use OAuth from the Connect section on Overview."
-              : "No API keys to show here. Create one to use the MCP endpoint."}
+              ? "No API keys to show. Create one for Bearer auth, or use OAuth from Overview → Connect."
+              : "No API keys to show. Create one to authenticate the MCP endpoint."}
           </p>
-          <p className="mt-2 text-sm">
-            If you revoked all keys, enable &quot;Show Revoked Keys&quot; above to
-            see them.
+          <p className="mt-1.5 text-xs">
+            Enable &quot;Show Revoked Keys&quot; above to inspect revoked keys.
           </p>
         </div>
       )}
@@ -345,7 +349,7 @@ export function ApiKeyManager({
           {!createdKey ? (
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="api-key-create-name">Name (Optional)</Label>
+                <Label htmlFor="api-key-create-name">Name (optional)</Label>
                 <Input
                   id="api-key-create-name"
                   value={createDraftName}
@@ -384,7 +388,7 @@ export function ApiKeyManager({
           ) : (
             <div className="min-w-0 space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="api-key-post-create-name">Display Name</Label>
+                <Label htmlFor="api-key-post-create-name">Display name</Label>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
                     id="api-key-post-create-name"

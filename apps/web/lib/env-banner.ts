@@ -28,9 +28,9 @@ export function envMismatch(publicEnv: AppEnv, apiEnv: AppEnv | null): boolean {
 export function bannerMessage(env: AppEnv): string {
   switch (env) {
     case "local":
-      return "Local Environment — Development Data and Relaxed Limits.";
+      return "Local environment — using local development data.";
     case "dev":
-      return "Development Server — Not Production; Data May Be Reset.";
+      return "Development environment — non-production data may be reset.";
     case "prod":
       return "";
   }

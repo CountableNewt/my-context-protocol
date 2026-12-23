@@ -29,7 +29,10 @@ export default function Error({
       </p>
       <div className="flex gap-2">
         <Button onClick={() => reset()}>Try Again</Button>
-        <Button variant="outline" onClick={() => (window.location.href = "/")}>
+        <Button
+          variant="outline"
+          onClick={() => (window.location.href = "/dashboard")}
+        >
           Go to Dashboard
         </Button>
       </div>

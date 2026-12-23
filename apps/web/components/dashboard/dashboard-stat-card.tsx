@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Info } from "lucide-react";
 import {
   Tooltip,
@@ -12,18 +13,25 @@ import { cn } from "@/lib/utils";
 export function DashboardStatCard({
   title,
   value,
+  subtitle,
   hint,
   valueClassName = "text-2xl",
 }: {
   title: string;
   value: string;
+  subtitle?: ReactNode;
   hint?: string;
   valueClassName?: string;
 }) {
   return (
-    <div className={cn("rounded-lg p-4", glassSurfaceClasses("subtle"))}>
+    <div
+      className={cn(
+        "flex h-full flex-col justify-between rounded-xl p-4",
+        glassSurfaceClasses("subtle")
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-muted-foreground min-w-0 flex-1 text-xs font-medium tracking-wide">
+        <p className="text-muted-foreground min-w-0 flex-1 text-xs font-medium">
           {title}
         </p>
         {hint ? (
@@ -48,14 +56,21 @@ export function DashboardStatCard({
           </Tooltip>
         ) : null}
       </div>
-      <p
-        className={cn(
-          "mt-1 font-mono font-semibold tabular-nums",
-          valueClassName
-        )}
-      >
-        {value}
-      </p>
+      <div className="mt-1.5">
+        <p
+          className={cn(
+            "font-mono font-semibold tracking-tight tabular-nums",
+            valueClassName
+          )}
+        >
+          {value}
+        </p>
+        {subtitle ? (
+          <div className="text-muted-foreground mt-1 text-xs leading-snug tabular-nums">
+            {subtitle}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

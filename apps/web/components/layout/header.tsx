@@ -36,6 +36,15 @@ export function Header() {
       ? user.email.slice(0, 2).toUpperCase()
       : "?";
 
+  const hasAtproto = Boolean(user?.atproto_did);
+  const hasGithub = user ? (user.github_connected ?? !user.atproto_did) : true;
+  const authProviderLabel =
+    hasAtproto && !hasGithub
+      ? "ATProto"
+      : hasAtproto && hasGithub
+        ? "GitHub · ATProto"
+        : "GitHub";
+
   return (
     <header
       className={cn(
@@ -43,7 +52,7 @@ export function Header() {
         showResizeHandle ? "pl-6" : "pl-3",
         glassSurfaceClasses(
           "default",
-          "rounded-none border-x-0 border-t-0 supports-backdrop-filter:bg-background/46"
+          "rounded-none border-x-0 border-t-0 shadow-none"
         )
       )}
     >
@@ -95,7 +104,7 @@ export function Header() {
                     {user?.login ?? user?.email ?? "Signed in"}
                   </span>
                   <span className="text-muted-foreground text-xs font-normal">
-                    GitHub
+                    {authProviderLabel}
                   </span>
                 </div>
               </DropdownMenuLabel>

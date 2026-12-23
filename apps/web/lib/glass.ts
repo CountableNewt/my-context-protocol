@@ -3,25 +3,27 @@ import { cn } from "./utils";
 export type GlassSurfaceVariant = "subtle" | "default" | "elevated";
 
 /**
- * Strong backdrop blur for chrome glass (env banner + edge-peek sidebar).
- * Tuned so content behind reads heavily frosted; change here only.
+ * Shared backdrop blur for chrome glass (header, env banner, and sidebar chrome).
+ * Change here to tune chrome frosting consistently.
  */
 export const GLASS_CHROME_BACKDROP_BLUR_CLASSES =
-  "supports-backdrop-filter:backdrop-blur-[5rem]" as const;
+  "supports-backdrop-filter:backdrop-blur-xl supports-backdrop-filter:backdrop-saturate-150" as const;
 
 const glassEffectVariants: Record<GlassSurfaceVariant, string> = {
-  subtle: GLASS_CHROME_BACKDROP_BLUR_CLASSES,
-  default: "supports-backdrop-filter:backdrop-blur-md",
-  elevated: "supports-backdrop-filter:backdrop-blur-xl",
+  subtle:
+    "supports-backdrop-filter:backdrop-blur-md supports-backdrop-filter:backdrop-saturate-150",
+  default: GLASS_CHROME_BACKDROP_BLUR_CLASSES,
+  elevated:
+    "supports-backdrop-filter:backdrop-blur-2xl supports-backdrop-filter:backdrop-saturate-180",
 };
 
 const glassSurfaceVariants: Record<GlassSurfaceVariant, string> = {
   subtle:
-    "border border-border/45 bg-background/42 shadow-sm supports-backdrop-filter:bg-background/26",
+    "border border-glass-border bg-card/92 supports-backdrop-filter:bg-glass-subtle shadow-[var(--glass-specular),var(--glass-shadow-subtle)]",
   default:
-    "border border-border/45 bg-background/48 shadow-sm supports-backdrop-filter:bg-background/30",
+    "border border-glass-border bg-card/95 supports-backdrop-filter:bg-glass-default shadow-[var(--glass-specular),var(--glass-shadow-subtle)]",
   elevated:
-    "border border-border/45 bg-background/55 shadow-lg shadow-black/8 supports-backdrop-filter:bg-background/36 dark:shadow-black/30",
+    "border border-glass-border-strong bg-popover/96 supports-backdrop-filter:bg-glass-elevated shadow-[var(--glass-specular),var(--glass-shadow-elevated)]",
 };
 
 export function glassEffectClasses(variant: GlassSurfaceVariant = "default") {

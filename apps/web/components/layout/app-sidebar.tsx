@@ -215,7 +215,7 @@ function ProjectsNavAccordion({
       {subOpen || subExiting ? (
         <SidebarMenuSub
           id={projectsSubListId}
-          className="max-h-48 overflow-y-auto border-sidebar-border"
+          className="max-h-48 overflow-y-auto border-glass-border"
         >
           {isLoading ? (
             <SidebarMenuSubItem>
@@ -238,6 +238,7 @@ function ProjectsNavAccordion({
                     PROJECTS_SUB_ITEM_STAGGER_CAP
                   )
                 : Math.min(index, PROJECTS_SUB_ITEM_STAGGER_CAP);
+              const isProjectActive = pathname === `/projects/${p.id}`;
               return (
                 <SidebarMenuSubItem
                   key={p.id}
@@ -251,10 +252,16 @@ function ProjectsNavAccordion({
                   }}
                 >
                   <SidebarMenuSubButton
-                    isActive={pathname === `/projects/${p.id}`}
+                    isActive={isProjectActive}
                     size="sm"
                     render={<Link href={`/projects/${p.id}`} />}
                   >
+                    {isProjectActive ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_6px_var(--brand)]"
+                      />
+                    ) : null}
                     <span className="truncate" title={p.slug}>
                       {p.name}
                     </span>
@@ -365,17 +372,8 @@ export function AppSidebar() {
           <div
             aria-hidden
             role="presentation"
-            className="mx-3 shrink-0 px-0.5 pt-0.5"
-          >
-            <div
-              className={cn(
-                "h-[3px] w-full rounded-full",
-                "supports-backdrop-filter:backdrop-blur-[4px]",
-                "bg-sidebar-border/50 supports-backdrop-filter:bg-sidebar-border/30",
-                "shadow-[inset_0_2px_4px_rgba(0,0,0,0.5),inset_0_-1px_2px_rgba(255,255,255,0.07)]"
-              )}
-            />
-          </div>
+            className="mx-2 my-1 h-px shrink-0 bg-glass-border"
+          />
           <SidebarGroup className="p-0">
             <SidebarGroupContent>
               <SidebarMenu className="gap-0">
