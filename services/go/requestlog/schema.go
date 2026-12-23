@@ -1,5 +1,6 @@
 // Package requestlog defines private operational MCP request storage. These
-// rows are never canonical ATProto records, including after telemetry opt-in.
+// raw diagnostic messages remain operational. With explicit private Space
+// history consent, an allowlist of request metadata is also canonical.
 package requestlog
 
 const MigrationSQL = `

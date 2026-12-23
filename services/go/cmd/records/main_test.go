@@ -19,8 +19,8 @@ type fakeOperations struct {
 	err                                       error
 }
 
-func (*fakeOperations) Inventory(context.Context, string, string) (domainrecords.Review, error) {
-	return domainrecords.Review{OwnerDID: "did:plc:owner", ProjectID: "project", Digest: "reviewed", Entries: []domainrecords.Entry{{Table: "projects", ID: "stable-legacy-id"}}, Warnings: []string{"Review sensitive metadata"}, HasTelemetry: true}, nil
+func (*fakeOperations) Inventory(_ context.Context, _, _ string, includeTelemetry bool) (domainrecords.Review, error) {
+	return domainrecords.Review{SpaceURI: "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", OwnerDID: "did:plc:owner", ProjectID: "project", Digest: "reviewed", Entries: []domainrecords.Entry{{Table: "projects", ID: "stable-legacy-id"}}, Warnings: []string{"Review sensitive metadata"}, HasTelemetry: includeTelemetry}, nil
 }
 func (s *fakeOperations) Publish(_ context.Context, _ string, _ domainrecords.Review, c domainrecords.Consent) (atproto.Reference, error) {
 	s.publishCalls++
@@ -66,7 +66,7 @@ func TestDryRunWritesPrivateReviewWithoutPublishingAndNeverOverwrites(t *testing
 }
 func TestPublicationChecksCurrentDigestAndKeepsPendingExplicit(t *testing.T) {
 	s := &fakeOperations{err: &domainrecords.PendingError{Completed: 25, Total: 50, Digest: "reviewed"}}
-	o := options{account: "account", project: "project", publish: true, public: true, digest: "changed"}
+	o := options{account: "account", project: "project", publish: true, private: true, spaceURI: "at:space/did:plc:owner/dev.mycontextprotocol.space.project/project", digest: "changed"}
 	var out bytes.Buffer
 	if e := execute(context.Background(), o, s, &out); !errors.Is(e, domainrecords.ErrChanged) || s.publishCalls != 0 {
 		t.Fatal(e)
@@ -75,7 +75,7 @@ func TestPublicationChecksCurrentDigestAndKeepsPendingExplicit(t *testing.T) {
 	if e := execute(context.Background(), o, s, &out); e != nil {
 		t.Fatal(e)
 	}
-	if !strings.Contains(out.String(), `"status": "pending"`) || s.consent.Telemetry || !s.consent.Public {
+	if !strings.Contains(out.String(), `"status": "pending"`) || s.consent.Telemetry || !s.consent.Private || s.consent.Public {
 		t.Fatal(out.String(), s.consent)
 	}
 	o.telemetry = true
@@ -92,6 +92,30 @@ func TestReconstructionActionsNeverPublish(t *testing.T) {
 		}
 		if verify && s.verifyCalls != 1 || !verify && s.reconcileCalls != 1 {
 			t.Fatal(s)
+		}
+	}
+}
+
+func TestTelemetryHistoryCanBeReviewedWithoutMigrationConsent(t *testing.T) {
+	o, err := parse([]string{"--account", "account", "--project", "project", "--include-telemetry"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &fakeOperations{}
+	var out bytes.Buffer
+	if err := execute(context.Background(), o, s, &out); err != nil {
+		t.Fatal(err)
+	}
+	if s.publishCalls != 0 || !strings.Contains(out.String(), `"has_telemetry": true`) {
+		t.Fatal(out.String())
+	}
+	for _, args := range [][]string{
+		{"--account", "account", "--project", "project", "--public-consent"},
+		{"--account", "account", "--project", "project", "--publish", "--private-consent", "--review-digest", "reviewed"},
+		{"--account", "account", "--project", "project", "--verify", "--include-telemetry"},
+	} {
+		if _, err := parse(args); err == nil {
+			t.Fatalf("invalid consent accepted: %v", args)
 		}
 	}
 }

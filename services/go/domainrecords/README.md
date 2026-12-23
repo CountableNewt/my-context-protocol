@@ -81,3 +81,35 @@ readiness gate; publication and scoped mutations remain blocked until an owner
 repair passes a complete audit. Pending repair does not clear that gate. Audit
 never republishes missing records from SQL. Maintenance audits before entering
 mutation scope so a repaired owner graph can recover without a bypass.
+
+## Private Spaces destination
+
+Hosted project storage uses an owner-authorized personal Space, with no public
+write fallback. `Engine.Space` binds every mutation, review digest and private
+receipt to the exact authority/type/key. Legacy public receipts cannot authorize
+a private migration. Existing data needs a new destination-bound private consent;
+telemetry history remains a separate selection. The Space registry additionally
+allows bounded operational request history, while raw diagnostic messages remain
+in private application storage.
+
+Spaces does not expose the public repository's conditional replacement API. A
+private project therefore uses immutable successor slots: the initial manifest
+key binds the project and Space; each next key binds its predecessor CID. A
+create-only write selects one successor atomically. Interrupted writes resume via
+the existing private journal and conflicting successors remain conflicts.
+
+Every Space payload and shard key also binds that unique successor slot. Each
+new generation writes a complete snapshot. This costs more writes than reusing
+payloads, but later valid generations cannot revive a retired key, which permits
+safe physical collection without pretending Spaces offers record/repository CAS.
+Collection keeps the small manifest chain, rejects current-generation payloads,
+validates retired payload identities and pauses while any publication is pending.
+
+Verification independently follows the commit chain from its root and then
+checks the current snapshot. It is read-only and reports incomplete if its
+bounded work/deadline is exhausted. Maintenance audits resume a separate durable
+ancestor cursor; a warm local receipt never replaces this ancestor check. Normal
+mutations may accelerate current-head discovery using an exact private receipt,
+but remain subject to audit readiness and current-generation validation. The
+original root CID is pinned atomically with the first private receipt; an
+external replacement of that root fails later verification, audits and collection.

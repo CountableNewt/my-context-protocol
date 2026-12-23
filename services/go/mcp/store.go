@@ -418,8 +418,8 @@ func (s SQLStore) Log(ctx context.Context, event RequestLog) error {
 	if event.ErrorCode != 0 {
 		code = strconv.Itoa(event.ErrorCode)
 	}
-	// Operational logs are private and are deliberately absent from the public
-	// record registry. Optional skill telemetry keeps its separate consent gate.
+	// Logs remain private. The Space bridge mirrors only allowed metadata when
+	// history consent is present; raw error messages stay operational.
 	_, err = s.DB.Execute(ctx, turso.Statement{SQL: `INSERT INTO private_request_logs(id,project_id,release_id,timestamp,client_id,method,latency_ms,status,error_code,error_message,mcp_capability_kind,mcp_capability_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, Args: []turso.Value{turso.Text(id), turso.Text(event.ProjectID), opt(event.ReleaseID), turso.Integer(time.Now().Unix()), turso.Text(event.ClientIdentity), turso.Text(event.Method), turso.Integer(event.LatencyMS), turso.Text(strconv.Itoa(event.Status)), opt(code), opt(event.ErrorMessage), opt(event.CapabilityKind), opt(event.CapabilityKey)}})
 	return err
 }

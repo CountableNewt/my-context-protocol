@@ -1,4 +1,21 @@
-# Canonical SQL commands
+# Private Space SQL commands
+
+Hosted product writes use private ATProto Spaces only. The service validates the
+account/project before selecting its owner-only Space and verifies the personal
+policy before access. Reviews and verification never create Spaces; authorized
+migration does. Destination-bound private receipts replace public completion
+checks. Legacy public receipts remain migration input, not write authorization.
+
+The SQL bridge carries the exact Space into preview digests and native intents.
+Request-history metadata joins the canonical registry only with history consent;
+raw diagnostic messages remain in the operational store. Telemetry-disabled
+request logging continues locally. Maintenance publishes retention removals before
+local deletion and collects unreachable generation-scoped payloads. See the
+[storage engine](../domainrecords/README.md#private-spaces-destination).
+
+The native command mechanics below also describe the retained legacy test and
+migration machinery. Hosted routing never selects its public adapter.
+
 
 `SQLProjection` evaluates supported application-owned statements in a native
 SQLite transaction that always rolls back. It journals the exact SQL, private

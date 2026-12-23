@@ -7,14 +7,14 @@ import re
 import sys
 
 NSID = re.compile(r'^dev\.mycontextprotocol\.(?:[a-z][a-z0-9]*\.)+[a-zA-Z][a-zA-Z0-9]*$')
-TYPES = {'boolean', 'integer', 'string', 'bytes', 'cid-link', 'blob', 'array', 'object', 'params', 'token', 'ref', 'union', 'unknown', 'record', 'query', 'procedure', 'subscription', 'permission-set'}
+TYPES = {'boolean', 'integer', 'string', 'bytes', 'cid-link', 'blob', 'array', 'object', 'params', 'token', 'ref', 'union', 'unknown', 'record', 'query', 'procedure', 'subscription', 'permission-set', 'space'}
 
 
 def check(root, require_complete=False):
     directory = root / 'lexicons'
     manifest = json.loads((directory / 'operations.json').read_text())
     schemas = {}
-    for path in directory.glob('*.json'):
+    for path in sorted(directory.glob('*.json')):
         if path.name == 'operations.json':
             continue
         value = json.loads(path.read_text())
@@ -51,8 +51,34 @@ def check(root, require_complete=False):
                 if direction in node:
                     assert node[direction].get('encoding') == 'application/json'
                     walk(node[direction]['schema'], owner)
+        elif kind == 'space':
+            assert node is schemas[owner]['defs'].get('main'), f'{owner}: space must be the main definition'
+            assert node.get('key') == 'any', f'{owner}: project Spaces require distinct project keys'
+            assert isinstance(node.get('title'), str) and 0 < len(node['title']) <= 64, f'{owner}: space title required'
+            collections = node.get('collections')
+            assert isinstance(collections, list) and collections and len(collections) == len(set(collections)), f'{owner}: unique space collections required'
+            for collection in collections:
+                assert collection in schemas and schemas[collection]['defs'].get('main', {}).get('type') == 'record', f'{owner}: unresolved space collection {collection}'
+        elif kind == 'permission-set':
+            permissions = node.get('permissions')
+            assert isinstance(permissions, list), f'{owner}: permissions array required'
+            for permission in permissions:
+                assert permission.get('type') == 'permission', f'{owner}: invalid permission entry'
+                resource = permission.get('resource')
+                if resource == 'repo':
+                    assert not any(collection.startswith('dev.mycontextprotocol.data.') for collection in permission.get('collection', [])), f'{owner}: public project record grants are retired'
+                elif resource == 'space':
+                    target = permission.get('spaceType')
+                    assert target in schemas and schemas[target]['defs'].get('main', {}).get('type') == 'space', f'{owner}: unresolved space type'
+                    assert target.startswith(owner.rsplit('.', 1)[0] + '.'), f'{owner}: space permission exceeds its namespace'
+                    assert permission.get('authority') == 'self', f'{owner}: project space permission must be owner-only'
+                    assert set(permission.get('action', [])) == {'read_self', 'create', 'delete'}, f'{owner}: project space permission must use immutable owner records'
+                    assert permission.get('manage') == ['create'], f'{owner}: project space policy changes are not granted'
+                    assert set(permission.get('collection', [])) == set(schemas[target]['defs']['main']['collections']), f'{owner}: space permission collections differ from declaration'
 
-    for nsid, value in schemas.items():
+    # Validate Space declarations before the permission sets derived from them,
+    # so a broken declaration reports its own error on every filesystem.
+    for nsid, value in sorted(schemas.items(), key=lambda item: (item[1]['defs'].get('main', {}).get('type') != 'space', item[0])):
         for definition in value['defs'].values():
             walk(definition, nsid)
     routes, names = set(), set()

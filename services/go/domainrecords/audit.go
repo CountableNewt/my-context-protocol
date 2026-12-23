@@ -29,18 +29,23 @@ func (e Engine) Audit(ctx context.Context, account, owner, project string) error
 	if err != nil {
 		return err
 	}
-	if !consent.Public {
+	if !e.authorized(consent) {
 		return ErrNotMigrated
 	}
-	reader, ok := e.Records.(headReader)
-	if !ok {
-		return errors.New("repository head reader is required for canonical audit")
+	head := "private-space"
+	if e.Space == nil {
+		reader, ok := e.Records.(headReader)
+		if !ok {
+			return errors.New("repository head reader is required for canonical audit")
+		}
+		head, err = reader.Head(ctx, owner)
+		if err != nil {
+			return err
+		}
 	}
-	head, err := reader.Head(ctx, owner)
-	if err != nil {
-		return err
-	}
-	m, ref, err := e.readManifest(ctx, owner, project)
+	chainReader := e
+	chainReader.AncestorAudit = e.Space != nil
+	m, ref, err := chainReader.readManifest(ctx, owner, project)
 	if err != nil {
 		if auditCorruption(err) {
 			if saved := e.invalidateAudit(ctx, owner, project, local.CID, head, "ManifestInvalid"); saved != nil {
@@ -65,7 +70,7 @@ func (e Engine) Audit(ctx context.Context, account, owner, project string) error
 			if fmt.Sprint(row[2].Value) == "pending" {
 				start = false
 				startHead = fmt.Sprint(row[1].Value)
-			} else if fmt.Sprint(row[2].Value) == "valid" && fmt.Sprint(row[1].Value) == head {
+			} else if fmt.Sprint(row[2].Value) == "valid" && fmt.Sprint(row[1].Value) == head && e.Space == nil {
 				return nil
 			}
 		}
@@ -106,6 +111,25 @@ func (e Engine) Audit(ctx context.Context, account, owner, project string) error
 	}
 	if now.CID != ref.CID {
 		return &PendingError{Digest: m.Digest}
+	}
+	if e.Space != nil {
+		pin, pinErr := e.rootPin(ctx, owner, project)
+		if pinErr != nil {
+			return pinErr
+		}
+		_, actual, rootErr := e.manifestRecord(ctx, owner, project, e.manifestKey(project, ""))
+		if rootErr != nil || pin.CID == "" || actual != pin {
+			if rootErr == nil {
+				rootErr = ErrInvalidCanonical
+			}
+			if auditCorruption(rootErr) {
+				if saved := e.invalidateAudit(ctx, owner, project, ref.CID, head, "RootInvalid"); saved != nil {
+					return saved
+				}
+				return errors.Join(ErrAuditInvalid, rootErr)
+			}
+			return rootErr
+		}
 	}
 	// Save the starting head, not a later head whose changed collections were not
 	// necessarily covered by this scan. Concurrent writes schedule another cycle.

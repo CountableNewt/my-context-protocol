@@ -53,19 +53,19 @@ export function PublicationReviewSection({ projectId, reviewRequest = 0 }: { pro
       if (!active) {
         const next = await fetchPublicationReview(projectId, 0, action.signal, includeTelemetry);
         if (action.signal.aborted) return;
-        if (next.project_id !== projectId || (!includeTelemetry && next.has_telemetry)) throw new Error("Publication returned an unexpected scope");
+        if (next.project_id !== projectId || !next.space_uri?.startsWith(`at:space/${next.owner_did}/`) || (!includeTelemetry && next.has_telemetry)) throw new Error("Publication returned an unexpected scope");
         active = { review: next, telemetry: includeTelemetry };
         setReview(next); setPublication(active); setProgress(null);
       }
       // The click authorizes this publication scope. Keep its digest across
       // bounded requests and retries so partial writes remain resumable.
       while (!action.signal.aborted) {
-        const next = await publishProjectReview(projectId, active.review.digest, active.telemetry, action.signal);
+        const next = await publishProjectReview(projectId, active.review.digest, active.telemetry, active.review.space_uri, action.signal);
         if (action.signal.aborted) return;
         setProgress(next);
         if (next.digest !== active.review.digest) {
           setPublication(null); setProgress(null);
-          setMessage("Project data changed. Select Publish records to try again with the current data.");
+          setMessage("Project data changed. Select Move to private Space to try again with the current data.");
           return;
         }
         if (next.status === "complete") {
@@ -74,8 +74,8 @@ export function PublicationReviewSection({ projectId, reviewRequest = 0 }: { pro
           void client.invalidateQueries({ queryKey: ["projects"] });
           void client.invalidateQueries({ queryKey: ["repo-connection", projectId] });
           const result = await verifyWithAction(action);
-          if (result?.status === "verified") setMessage("ATProto migration complete. Project records published and verified.");
-          else if (!action.signal.aborted) setMessage("Publication finished, but verification has not passed. Check the result and retry verification.");
+          if (result?.status === "verified") setMessage("ATProto migration complete. Project records stored in your private Space and verified.");
+          else if (!action.signal.aborted) setMessage("Private Space migration finished, but verification has not passed. Check the result and retry verification.");
           return;
         }
         if (next.status !== "pending") {
@@ -109,28 +109,28 @@ export function PublicationReviewSection({ projectId, reviewRequest = 0 }: { pro
     catch (error) { report(error, action.signal); }
     finally { if (!action.signal.aborted) setBusy(false); }
   }
-  return <Card id="atproto-records"><CardHeader><CardTitle>ATProto records</CardTitle><CardDescription>Publish project metadata to your ATProto account.</CardDescription></CardHeader>
+  return <Card id="atproto-records"><CardHeader><CardTitle>Private ATProto Space</CardTitle><CardDescription>Store project metadata in your own private Space.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
-      <p className="text-sm">Publishing creates public MCP records in your account’s PDS. Git files and credentials stay private. Telemetry is excluded by default.</p>
+      <p className="text-sm">Migration stores MCP metadata in a private Space on your PDS. Git remains authoritative for skill files. Credentials stay in the application’s private store. Telemetry is optional.</p>
       <div className="flex flex-wrap gap-2">
-        <Button ref={publishButton} disabled={busy} onClick={publish}>{busy && !verifying ? "Publishing records…" : publication ? "Continue publication" : "Publish records"}</Button>
+        <Button ref={publishButton} disabled={busy} onClick={publish}>{busy && !verifying ? "Moving records…" : publication ? "Continue migration" : "Move to private Space"}</Button>
         <Button variant="outline" disabled={busy} onClick={verify}>{verifying ? "Verifying records…" : "Verify records"}</Button>
       </div>
-      {progress && <p role="status">Publication: {progress.status}{progress.total !== undefined ? ` (${progress.completed ?? 0}/${progress.total})` : ""}.</p>}
+      {progress && <p role="status">Migration: {progress.status}{progress.total !== undefined ? ` (${progress.completed ?? 0}/${progress.total})` : ""}.</p>}
       {verification?.project_id === projectId && <PublicationVerificationResult result={verification} />}
       {message && <p role="status" className="text-sm">{message}</p>}
-      {busy && <Button variant="outline" onClick={() => { request.current?.abort(); setBusy(false); setVerifying(false); setMessage(verifying ? (progress?.status === "complete" ? "Verification canceled. Publication remains complete; verify records again to finish confirmation." : "Verification canceled. No records were published by this check.") : "Publication paused. Select the publish action to resume safely."); }}>{verifying ? "Cancel verification" : "Pause publication"}</Button>}
+      {busy && <Button variant="outline" onClick={() => { request.current?.abort(); setBusy(false); setVerifying(false); setMessage(verifying ? (progress?.status === "complete" ? "Verification canceled. Publication remains complete; verify records again to finish confirmation." : "Verification canceled. No records were published by this check.") : "Migration paused. Continue migration to resume safely."); }}>{verifying ? "Cancel verification" : "Pause migration"}</Button>}
       <details className="space-y-3">
         <summary className="cursor-pointer text-sm">Advanced</summary>
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={includeTelemetry} disabled={busy || publication !== null} onChange={(event) => { setIncludeTelemetry(event.target.checked); setReview(null); setProgress(null); setVerification(null); }} />Publish existing telemetry publicly with this project</label>
-        <p className="text-muted-foreground text-sm">Without telemetry publication, runtime telemetry is disabled and existing history stays private. Public records may be replicated by others.</p>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={includeTelemetry} disabled={busy || publication !== null} onChange={(event) => { setIncludeTelemetry(event.target.checked); setReview(null); setProgress(null); setVerification(null); }} />Include telemetry and request history in this private Space</label>
+        <p className="text-muted-foreground text-sm">Telemetry collection requires separate consent. Without it, existing telemetry and request history remain in the private application store.</p>
         <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={reconcile}>Reconcile owner records</Button><Button variant="outline" disabled={busy} onClick={inspectConflict}>Inspect publication conflict</Button></div>
         {conflict && <div className="space-y-3 rounded-md border p-3">
           <p>Conflict status: {conflict.status}</p>{conflict.status === "resumable" && <p className="text-sm">This mutation can still resume safely. Continue the original operation instead of discarding it.</p>}
           {conflict.status !== "none" && <><pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(conflict, null, 2)}</pre><p className="text-sm">Discarding abandons this pending local mutation and retains the current owner records. Inspect both digests before proceeding.</p><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={discardConsent} disabled={busy} onChange={(event) => setDiscardConsent(event.target.checked)} />I reviewed this conflict and want to discard this pending mutation.</label><Button variant="destructive" disabled={busy || conflict.status !== "superseded" || !discardConsent || !conflict.intent_id || !conflict.current_manifest_cid} onClick={discardConflict}>Discard reviewed pending mutation</Button></>}
         </div>}
-        {review && <details><summary className="cursor-pointer text-sm">Publication details</summary>
-          <p className="text-sm">{review.entry_count} records for <span className="break-all">{review.owner_did}</span>. Digest: <code className="break-all">{review.digest}</code></p>
+        {review && <details><summary className="cursor-pointer text-sm">Migration details</summary>
+          <p className="text-sm">{review.entry_count} records in <code className="break-all">{review.space_uri}</code> for <span className="break-all">{review.owner_did}</span>. Digest: <code className="break-all">{review.digest}</code></p>
           {review.warnings.map((warning, i) => <p key={`${i}-${warning}`} className="text-sm">{warning}</p>)}
           <pre className="my-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{review.entries_json}</pre>
         </details>}

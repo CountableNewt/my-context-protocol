@@ -14,7 +14,7 @@ import (
 func servingFixture(t *testing.T, reconcile func() error) *sqlFixture {
 	t.Helper()
 	f := fixtureSQL(t, false)
-	if _, err := f.db.Execute(context.Background(), turso.Statement{SQL: "UPDATE domain_canonical_projects SET hydrated=1 WHERE project_id='project'"}); err != nil {
+	if _, err := f.db.Execute(context.Background(), turso.Statement{SQL: "UPDATE domain_canonical_projects SET private_consent=1,space_uri=?,hydrated=1 WHERE project_id='project'", Args: []turso.Value{turso.Text(ProjectSpace(testOwner, "project").URI())}}); err != nil {
 		t.Fatal(err)
 	}
 	f.service.reconcile = func(context.Context, string, string) error { return reconcile() }

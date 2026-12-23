@@ -43,10 +43,10 @@ func (v *verificationTracker) checked(ref atproto.Reference) {
 	}
 	v.seen[ref.URI] = true
 	parts := strings.Split(ref.URI, "/")
-	if len(parts) != 5 {
+	if len(parts) < 3 {
 		return
 	}
-	v.counts[parts[3]]++
+	v.counts[parts[len(parts)-2]]++
 	v.report.CheckedRecords++
 }
 func (v *verificationTracker) failing(err error, ref atproto.Reference, code string, invalid bool) error {
@@ -118,7 +118,7 @@ func (e Engine) VerifyReport(ctx context.Context, account, owner, project string
 	}
 	issue := tracker.issue
 	switch {
-	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrPending):
 		tracker.report.Status = "incomplete"
 		issue.Code = "VerificationInterrupted"
 		issue.Message = "Verification did not finish. Retry to check the complete record graph."
@@ -130,8 +130,8 @@ func (e Engine) VerifyReport(ctx context.Context, account, owner, project string
 		tracker.report.Status = "missing"
 		issue.Code = "RecordMissing"
 		issue.Message = "A required published record is missing from the owner's repository."
-		manifestURI := placeholder(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project)).URI()
-		if issue.URI == manifestURI && !consent.Public {
+		manifestURI := e.recordURI(owner, Namespace+"manifest", e.manifestKey(project, ""))
+		if issue.URI == manifestURI && !e.authorized(consent) {
 			tracker.report.Status = "not_published"
 			issue.Code = "ProjectNotPublished"
 			issue.Message = "This project has not published its canonical record manifest."

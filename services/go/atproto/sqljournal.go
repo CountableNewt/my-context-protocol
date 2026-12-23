@@ -43,7 +43,7 @@ type Database interface {
 type SQLJournal struct{ DB Database }
 
 func (j SQLJournal) Retire(ctx context.Context, owner string, ref Reference) error {
-	if j.DB == nil || !strings.HasPrefix(ref.URI, "at://"+owner+"/") || !validCID(ref.CID) {
+	if j.DB == nil || !ownedRecordURI(owner, ref.URI) || !validCID(ref.CID) {
 		return errors.New("invalid publication retirement")
 	}
 	_, err := j.DB.Execute(ctx, journalStatement("DELETE FROM atproto_publication_intents WHERE owner_did=? AND record_uri=? AND canonical_cid=? AND status='complete'", turso.Text(owner), turso.Text(ref.URI), turso.Text(ref.CID)))
@@ -148,7 +148,7 @@ func (j SQLJournal) Complete(ctx context.Context, owner, key, digest string, ref
 	if j.DB == nil {
 		return errors.New("publication journal database required")
 	}
-	if owner == "" || key == "" || len(digest) != 64 || !validCID(ref.CID) || !strings.HasPrefix(ref.URI, "at://"+owner+"/") {
+	if owner == "" || key == "" || len(digest) != 64 || !validCID(ref.CID) || !ownedRecordURI(owner, ref.URI) {
 		return errors.New("invalid publication completion")
 	}
 	result, err := j.DB.Execute(ctx, journalStatement(`UPDATE atproto_publication_intents SET status='complete',canonical_cid=?,updated_at=? WHERE owner_did=? AND intent_key=? AND digest=? AND record_uri=? AND (status='pending' OR (status='complete' AND canonical_cid=?)) RETURNING canonical_cid`, turso.Text(ref.CID), turso.Integer(time.Now().UTC().Unix()), turso.Text(owner), turso.Text(key), turso.Text(digest), turso.Text(ref.URI), turso.Text(ref.CID)))
@@ -166,6 +166,29 @@ func (j SQLJournal) Complete(ctx context.Context, owner, key, digest string, ref
 		return ErrConflict
 	}
 	return nil
+}
+
+func ownedRecordURI(owner, uri string) bool {
+	var m Mutation
+	if strings.HasPrefix(uri, "at:space/") {
+		parts := strings.Split(uri, "/")
+		if len(parts) != 7 || parts[1] != owner || parts[4] != owner {
+			return false
+		}
+		m = Mutation{Repo: owner, Collection: parts[5], RKey: parts[6], Space: &Space{Authority: parts[1], Type: parts[2], Key: parts[3]}}
+	} else {
+		prefix := "at://" + owner + "/"
+		if !strings.HasPrefix(uri, prefix) {
+			return false
+		}
+		parts := strings.Split(strings.TrimPrefix(uri, prefix), "/")
+		if len(parts) != 2 {
+			return false
+		}
+		m = Mutation{Repo: owner, Collection: parts[0], RKey: parts[1]}
+	}
+	m.Record, _ = json.Marshal(map[string]string{"$type": m.Collection})
+	return m.URI() == uri && m.Validate() == nil
 }
 
 // Pending returns one owner's bounded page in stable key order. The last Key is

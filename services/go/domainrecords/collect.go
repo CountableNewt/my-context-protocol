@@ -20,6 +20,9 @@ type CollectionReport struct {
 // This removes PDS records only; already replicated public data cannot be recalled.
 func (e Engine) Collect(ctx context.Context, account, owner, project string, limit int) (CollectionReport, error) {
 	report := CollectionReport{}
+	if e.Space != nil {
+		return e.collectSpace(ctx, account, owner, project, limit)
+	}
 	if limit < 1 || limit > 100 {
 		return report, errors.New("record collection limit must be between 1 and 100")
 	}

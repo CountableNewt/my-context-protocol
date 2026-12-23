@@ -35,14 +35,16 @@ type scopeProgress struct {
 	cid, digest string
 }
 type scope struct {
+	space                                *atproto.Space
 	progress                             *scopeProgress
 	service                              *Service
 	account, project, cid, owner, digest string
-	telemetry                            bool
-	stale                                bool
+	telemetry, stale                     bool
 }
 
-var ErrStaleProjection = errors.New("owner's canonical PDS is temporarily unreachable; changes are paused until the owner's PDS can be reconciled")
+// ErrStaleProjection rejects canonical writes while a request is served from
+// the last reconciled projection because the owner's PDS session is unreachable.
+var ErrStaleProjection = errors.New("canonical owner records are temporarily unreachable; changes are paused until the owner's PDS can be reconciled")
 
 // ownerSessionWait bounds how long a serving request waits for another request
 // to release the owner's single rotating ATProto session lease.
@@ -91,7 +93,8 @@ func (s *Service) scope(ctx context.Context, account, project string, serving bo
 	if cell(r.Rows[0][4]) != "1" {
 		return ctx, domainrecords.ErrHydrationRequired
 	}
-	return context.WithValue(ctx, scopeKey{}, scope{progress: &scopeProgress{cid: cell(r.Rows[0][0]), digest: cell(r.Rows[0][2])}, service: s, account: account, project: project, cid: cell(r.Rows[0][0]), owner: cell(r.Rows[0][1]), digest: cell(r.Rows[0][2]), telemetry: cell(r.Rows[0][3]) == "1", stale: stale}), nil
+	space := ProjectSpace(cell(r.Rows[0][1]), project)
+	return context.WithValue(ctx, scopeKey{}, scope{space: &space, progress: &scopeProgress{cid: cell(r.Rows[0][0]), digest: cell(r.Rows[0][2])}, service: s, account: account, project: project, cid: cell(r.Rows[0][0]), owner: cell(r.Rows[0][1]), digest: cell(r.Rows[0][2]), telemetry: cell(r.Rows[0][3]) == "1", stale: stale}), nil
 }
 
 // reconcileOwner resumes durable commands and reconciles. Serving callers wait
@@ -183,6 +186,9 @@ func (d *SQLProjection) Batch(ctx context.Context, statements []turso.Statement)
 		info, err := inspectSQL(stmt.SQL)
 		if err != nil {
 			return nil, err
+		}
+		if info.def != nil && info.def.Table == "private_request_logs" && (sc.space == nil || !sc.telemetry) {
+			info.def = nil
 		}
 		metadata[i] = info
 		public = public || info.def != nil
@@ -300,7 +306,7 @@ func (d *SQLProjection) Batch(ctx context.Context, statements []turso.Statement)
 			}
 		}
 	}
-	preview := domainrecords.Engine{DB: d.Raw}
+	preview := domainrecords.Engine{DB: d.Raw, Space: sc.space}
 	base, err := preview.PublicationReview(ctx, sc.account, sc.owner, sc.project, sc.telemetry)
 	if err != nil {
 		return nil, err
@@ -394,7 +400,7 @@ func inspectSQL(raw string) (commandInfo, error) {
 		kind = "delete"
 	}
 	info := commandInfo{kind: kind, sql: sql}
-	for _, definition := range domainrecords.Registry() {
+	for _, definition := range domainrecords.SpaceRegistry() {
 		if strings.EqualFold(definition.Table, matched[2]) {
 			copy := definition
 			info.def = &copy
@@ -670,7 +676,7 @@ func (s *Service) resumeNative(ctx context.Context, account, project string) err
 	return s.applyNative(ctx, *intent)
 }
 func (s *Service) applyNative(ctx context.Context, intent nativeIntent) error {
-	return s.WithEngine(ctx, intent.Account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	return s.WithEngine(ctx, intent.Account, intent.Project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		return executeNative(ctx, s.DB, e, owner, intent)
 	})
 }
@@ -678,9 +684,13 @@ func (s *Service) applyNative(ctx context.Context, intent nativeIntent) error {
 func executeNative(ctx context.Context, db Database, e *domainrecords.Engine, owner string, intent nativeIntent) error {
 	e.ExpectedPriorCID = intent.SourceCID
 	e.ExpectedDigest = intent.TargetDigest
-	e.BeforePublish = func(_ context.Context, review domainrecords.Review) error {
+	beforePublish := e.BeforePublish
+	e.BeforePublish = func(ctx context.Context, review domainrecords.Review) error {
 		if review.ProjectID != intent.Project || review.Digest != intent.TargetDigest {
 			return atproto.ErrConflict
+		}
+		if beforePublish != nil {
+			return beforePublish(ctx, review)
 		}
 		return nil
 	}
@@ -771,7 +781,7 @@ func publicStateGuards(intent nativeIntent, token string) ([]turso.Statement, er
 		byTable[change.Table] = append(byTable[change.Table], change)
 	}
 	out := []turso.Statement{}
-	for _, definition := range domainrecords.Registry() {
+	for _, definition := range domainrecords.SpaceRegistry() {
 		changes := byTable[definition.Table]
 		if len(changes) == 0 {
 			continue

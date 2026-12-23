@@ -164,6 +164,64 @@ func TestOAuthCodePKCEAndReplayAgainstSQLite(t *testing.T) {
 		t.Fatal(rows, e)
 	}
 }
+func TestOAuthConsentPresentationAndDenial(t *testing.T) {
+	s, db := setup(t)
+	client := register(t, s)
+	id := pending(t, s, client)
+	sessions := identity.SQLStore{DB: db}
+	if err := sessions.CreateSession(context.Background(), "session", session.Payload{"accountId": "OWNER"}); err != nil {
+		t.Fatal(err)
+	}
+	page := request(s, "GET", "https://tenant.example/oauth/consent?pending="+id, "", "session")
+	if page.Code != http.StatusOK {
+		t.Fatalf("consent: %d %s", page.Code, page.Body.String())
+	}
+	html := page.Body.String()
+	if !strings.Contains(html, `name="viewport"`) || !strings.Contains(html, "Authorize MCP Client") || !strings.Contains(html, "&lt;My Project&gt;") {
+		t.Fatal("consent must render a responsive page with an escaped project name")
+	}
+	style := regexp.MustCompile(`<style nonce="([^"]+)">`).FindStringSubmatch(html)
+	policy := page.Header().Get("Content-Security-Policy")
+	if len(style) != 2 || !strings.Contains(policy, "style-src 'nonce-"+style[1]+"'") {
+		t.Fatal("consent styles must be authorized by the response CSP nonce")
+	}
+	if strings.Contains(policy, "unsafe-inline") || strings.Contains(html, "<script") || !strings.Contains(policy, "default-src 'none'") || !strings.Contains(policy, "frame-ancestors 'none'") {
+		t.Fatal("presentation must preserve the restrictive script and framing policy")
+	}
+	second := request(s, "GET", "https://tenant.example/oauth/consent?pending="+id, "", "session")
+	secondStyle := regexp.MustCompile(`<style nonce="([^"]+)">`).FindStringSubmatch(second.Body.String())
+	if len(secondStyle) != 2 || secondStyle[1] == style[1] {
+		t.Fatal("style nonce must be unique to each response")
+	}
+	if !strings.Contains(html, `method="post" action="/oauth/consent"`) || !strings.Contains(html, `name="decision" value="approve"`) || !strings.Contains(html, `name="decision" value="deny"`) {
+		t.Fatal("consent must retain native approve and deny form controls")
+	}
+	token := regexp.MustCompile(`name="consent_token" value="([^"]+)"`).FindStringSubmatch(html)
+	if len(token) != 2 {
+		t.Fatal("consent form is missing its one-use token")
+	}
+	body := url.Values{"pending": {id}, "decision": {"deny"}, "consent_token": {token[1]}}.Encode()
+	r := httptest.NewRequest("POST", "https://tenant.example/oauth/consent", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "https://tenant.example")
+	denied := httptest.NewRecorder()
+	s.ServeHTTP(denied, r)
+	if denied.Code != http.StatusSeeOther {
+		t.Fatalf("deny: %d %s", denied.Code, denied.Body.String())
+	}
+	callback, err := url.Parse(denied.Header().Get("Location"))
+	if err != nil || callback.Host != "127.0.0.1:4321" || callback.Query().Get("error") != "access_denied" || callback.Query().Get("state") != "client-state" || callback.Query().Get("code") != "" {
+		t.Fatalf("denial must return the registered callback and state without a code: %v %v", callback, err)
+	}
+	codes, err := s.query(context.Background(), "SELECT id FROM mcp_oauth_authorization_codes")
+	if err != nil || len(codes) != 0 {
+		t.Fatalf("denial must not issue authorization codes: %v %v", codes, err)
+	}
+	if replay := request(s, "POST", "https://tenant.example/oauth/consent", body, ""); replay.Code < 400 {
+		t.Fatal("denied consent must not be replayable")
+	}
+}
+
 func TestOAuthClientAndResourceAreTenantBound(t *testing.T) {
 	s, _ := setup(t)
 	client := register(t, s)

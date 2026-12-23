@@ -33,18 +33,13 @@ func FromEnvironment(db FullDatabase, getenv func(string) string) (*Manager, *oa
 	if err != nil {
 		return nil, nil, errors.New("invalid ATProto OAuth assertion key")
 	}
-	collections := []string{}
-	for _, v := range strings.Split(getenv("ATPROTO_RECORD_COLLECTIONS"), ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			collections = append(collections, v)
-		}
-	}
+	collections, spaceTypes := RecordPermissionsFromEnvironment(getenv)
 	permissions, err := ServicePermissionsFromEnvironment(getenv)
 	if err != nil {
 		return nil, nil, err
 	}
 	store := &atidentity.Store{DB: db, Cipher: cipher}
-	app, _, err := atidentity.NewClient(atidentity.ClientConfig{ClientID: getenv("ATPROTO_CLIENT_ID"), CallbackURL: getenv("ATPROTO_CALLBACK_URL"), Collections: collections, PrivateKey: key, KeyID: getenv("ATPROTO_OAUTH_KEY_ID"), ServiceAuth: permissions}, store)
+	app, _, err := atidentity.NewClient(atidentity.ClientConfig{ClientID: getenv("ATPROTO_CLIENT_ID"), CallbackURL: getenv("ATPROTO_CALLBACK_URL"), Collections: collections, SpaceTypes: spaceTypes, PrivateKey: key, KeyID: getenv("ATPROTO_OAUTH_KEY_ID"), ServiceAuth: permissions}, store)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -81,4 +76,18 @@ func ServicePermissionsFromEnvironment(getenv func(string) string) ([]atidentity
 		}
 	}
 	return result, nil
+}
+
+// RecordPermissionsFromEnvironment is shared by login metadata and resumed
+// sessions. Private project Spaces are always declared when ATProto is enabled.
+// NewClient maps historical public product collections into this Space type,
+// while retaining separately configured schema and Tangled publication grants.
+func RecordPermissionsFromEnvironment(getenv func(string) string) ([]string, []string) {
+	collections := []string{}
+	for _, value := range strings.Split(getenv("ATPROTO_RECORD_COLLECTIONS"), ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			collections = append(collections, value)
+		}
+	}
+	return collections, []string{atidentity.ProjectSpaceType}
 }

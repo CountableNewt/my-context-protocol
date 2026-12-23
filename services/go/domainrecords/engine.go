@@ -33,6 +33,7 @@ type Entry struct {
 	Values map[string]turso.Value `json:"values"`
 }
 type Review struct {
+	SpaceURI     string   `json:"space_uri,omitempty"`
 	OwnerDID     string   `json:"owner_did"`
 	ProjectID    string   `json:"project_id"`
 	Digest       string   `json:"digest"`
@@ -41,6 +42,8 @@ type Review struct {
 	HasTelemetry bool     `json:"has_telemetry"`
 }
 type Consent struct {
+	Private      bool   `json:"private,omitempty"`
+	SpaceURI     string `json:"space_uri,omitempty"`
 	ReviewDigest string `json:"review_digest"`
 	Public       bool   `json:"public"`
 	Telemetry    bool   `json:"telemetry"`
@@ -51,9 +54,16 @@ type Change struct {
 	Delete    bool
 }
 type Engine struct {
-	ExpectedPriorCID string
-	ExpectedDigest   string
-	BeforePublish    func(context.Context, Review) error
+	Space                       *atproto.Space
+	ReadOnly                    bool
+	Generation                  string
+	PublicationRunID            string
+	AncestorAudit               bool
+	RequireMigrationSourceMatch bool
+	rootReference               atproto.Reference
+	ExpectedPriorCID            string
+	ExpectedDigest              string
+	BeforePublish               func(context.Context, Review) error
 	// NativeProjection loads a durable, evaluated application intent. The
 	// returned statements must include a source-manifest CAS guard. It is never
 	// populated from user-supplied SQL or used to bypass ownership/consent.
@@ -65,10 +75,13 @@ type Engine struct {
 	Hydrate          func(context.Context, string, string) error
 }
 type manifest struct {
-	Type      string              `json:"$type"`
-	ProjectID string              `json:"projectId"`
-	Digest    string              `json:"digest"`
-	Refs      []atproto.Reference `json:"refs"`
+	Type          string              `json:"$type"`
+	ProjectID     string              `json:"projectId"`
+	Digest        string              `json:"digest"`
+	Refs          []atproto.Reference `json:"refs"`
+	Previous      *atproto.Reference  `json:"previous,omitempty"`
+	RunID         string              `json:"runId,omitempty"`
+	rootReference atproto.Reference
 }
 type encodedEntity struct {
 	Entry      Entry
@@ -82,6 +95,14 @@ func statement(sql string, args ...turso.Value) turso.Statement {
 }
 func digest(raw []byte) string { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }
 func (e Engine) owner(ctx context.Context, account, owner string) error {
+	if e.Space != nil {
+		if err := e.Space.Validate(); err != nil {
+			return err
+		}
+		if e.Space.Authority != owner {
+			return errors.New("Space authority does not match linked owner")
+		}
+	}
 	if e.DB == nil || account == "" || owner == "" {
 		return errors.New("linked account and database are required")
 	}
@@ -105,8 +126,8 @@ func (e Engine) Inventory(ctx context.Context, account, owner, project string) (
 	if len(r.Rows) != 1 {
 		return Review{}, errors.New("project is not owned by account")
 	}
-	review := Review{OwnerDID: owner, ProjectID: project, Entries: []Entry{}, Warnings: []string{"Records are public and replicated; deleting them cannot recall previously replicated copies.", "Review repository identities, metadata and feedback for private source information before publishing."}}
-	for _, d := range definitions {
+	review := Review{SpaceURI: e.spaceURI(), OwnerDID: owner, ProjectID: project, Entries: []Entry{}, Warnings: []string{"Records are public and replicated; deleting them cannot recall previously replicated copies.", "Review repository identities, metadata and feedback for private source information before publishing."}}
+	for _, d := range e.definitions() {
 		columns := []string{d.IDColumn()}
 		for _, f := range d.Fields {
 			column := f.Name
@@ -142,7 +163,7 @@ func (e Engine) Inventory(ctx context.Context, account, owner, project string) (
 					}
 				}
 				review.Entries = append(review.Entries, entry)
-				review.HasTelemetry = review.HasTelemetry || hasTelemetry(entry, d)
+				review.HasTelemetry = review.HasTelemetry || reviewTelemetry(review, entry, d)
 				if len(review.Entries) > MaxEntries {
 					return Review{}, errors.New("project inventory exceeds bounded record limit")
 				}
@@ -154,6 +175,9 @@ func (e Engine) Inventory(ctx context.Context, account, owner, project string) (
 		}
 	}
 
+	if e.Space != nil {
+		review.Warnings = []string{"Records are stored in your private ATProto Space. Space access is controlled by your PDS and is not end-to-end encrypted.", "Git remains authoritative for source files. Credentials, sessions, secrets and operational queues remain in private application storage."}
+	}
 	return finalize(review)
 }
 func finalize(r Review) (Review, error) {
@@ -183,6 +207,9 @@ func finalize(r Review) (Review, error) {
 	}{r.OwnerDID, r.ProjectID, records})
 	if err != nil {
 		return Review{}, err
+	}
+	if r.SpaceURI != "" {
+		raw = append(append([]byte(r.SpaceURI), 0), raw...)
 	}
 	r.Digest = digest(raw)
 	return r, nil
@@ -229,7 +256,10 @@ func (e Engine) readManifest(ctx context.Context, owner, project string) (manife
 	if e.Records == nil {
 		return manifest{}, atproto.Reference{}, errors.New("canonical records client is required")
 	}
-	m := placeholder(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project))
+	if e.Space != nil {
+		return e.readSpaceManifest(ctx, owner, project)
+	}
+	m := e.mutation(owner, Namespace+"manifest", atproto.StableKey(Namespace+"manifest", project))
 	r, err := e.Records.Get(ctx, m)
 	if err != nil {
 		return manifest{}, atproto.Reference{}, err
@@ -251,7 +281,14 @@ func (e Engine) ManifestInfo(ctx context.Context, owner, project string) (atprot
 // Publish is the explicit migration entry point. A changed inventory always
 // invalidates consent; no data is made public merely by linking an account.
 func (e Engine) Publish(ctx context.Context, account string, review Review, consent Consent) (atproto.Reference, error) {
-	if !consent.Public || consent.ReviewDigest != review.Digest || review.HasTelemetry && !consent.Telemetry {
+	if e.Space != nil {
+		existing, _, err := e.state(ctx, account, review.ProjectID)
+		if err != nil {
+			return atproto.Reference{}, err
+		}
+		e.RequireMigrationSourceMatch = !e.authorized(existing)
+	}
+	if !e.authorized(consent) || review.SpaceURI != e.spaceURI() || consent.ReviewDigest != review.Digest || review.HasTelemetry && !consent.Telemetry {
 		return atproto.Reference{}, ErrConsent
 	}
 	current, err := e.PublicationReview(ctx, account, review.OwnerDID, review.ProjectID, consent.Telemetry)
@@ -265,8 +302,20 @@ func (e Engine) Publish(ctx context.Context, account string, review Review, cons
 		return atproto.Reference{}, ErrConsent
 	}
 	existing, prior, err := e.readManifest(ctx, review.OwnerDID, review.ProjectID)
-	if err != nil && !errors.Is(err, atproto.ErrNotFound) {
-		return atproto.Reference{}, err
+	e = e.forManifest(existing)
+	if err != nil {
+		if e.Space != nil {
+			saved, _, stateErr := e.state(ctx, account, review.ProjectID)
+			if stateErr != nil {
+				return atproto.Reference{}, stateErr
+			}
+			if e.authorized(saved) {
+				return atproto.Reference{}, err
+			}
+		}
+		if !errors.Is(err, atproto.ErrNotFound) {
+			return atproto.Reference{}, err
+		}
 	}
 	if err == nil && existing.Digest == current.Digest {
 		if err = e.project(ctx, account, current, consent, prior); err != nil {
@@ -292,6 +341,10 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 		}
 	}
 	p, err := e.progress(ctx, review, prior)
+	if e.Space != nil {
+		e.Generation = e.manifestKey(review.ProjectID, prior.CID)
+		e.PublicationRunID = p.RunID
+	}
 	if err != nil {
 		return atproto.Reference{}, err
 	}
@@ -314,7 +367,7 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 		return &PendingError{Completed: len(p.Entries) + len(p.Shards), Total: len(review.Entries) + (len(review.Entries)+99)/100 + 1, Digest: review.Digest}
 	}
 	for i := len(p.Entries); i < len(review.Entries); i++ {
-		item, err := encode(review.ProjectID, review.Entries[i])
+		item, err := e.encode(review.ProjectID, review.Entries[i])
 		if err != nil {
 			return atproto.Reference{}, err
 		}
@@ -323,7 +376,7 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 			if used >= limit {
 				return atproto.Reference{}, pending()
 			}
-			ref, err = e.Publisher.Publish(ctx, review.OwnerDID, "entity:"+item.Key, atproto.Mutation{Repo: review.OwnerDID, Collection: item.Collection, RKey: item.Key, Record: item.Record})
+			ref, err = e.Publisher.Publish(ctx, review.OwnerDID, "entity:"+item.Key, e.recordMutation(review.OwnerDID, item.Collection, item.Key, item.Record))
 			if err != nil {
 				return atproto.Reference{}, err
 			}
@@ -351,13 +404,13 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 		}
 		value := manifest{Type: Namespace + "manifestShard", ProjectID: review.ProjectID, Digest: refDigest(entryRefs), Refs: entryRefs}
 		raw, _ := json.Marshal(value)
-		key := atproto.StableKey(value.Type, digest(raw))
+		key := e.shardKey(value.Type, raw)
 		ref, found := cache[value.Type+"/"+key]
 		if !found {
 			if used >= limit {
 				return atproto.Reference{}, pending()
 			}
-			ref, err = e.Publisher.Publish(ctx, review.OwnerDID, "shard:"+key, atproto.Mutation{Repo: review.OwnerDID, Collection: value.Type, RKey: key, Record: raw})
+			ref, err = e.Publisher.Publish(ctx, review.OwnerDID, "shard:"+key, e.recordMutation(review.OwnerDID, value.Type, key, raw))
 			if err != nil {
 				return atproto.Reference{}, err
 			}
@@ -384,13 +437,7 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 			return atproto.Reference{}, err
 		}
 	}
-	value := manifest{Type: Namespace + "manifest", ProjectID: review.ProjectID, Digest: review.Digest, Refs: p.Shards}
-	raw, _ := json.Marshal(value)
-	mutation := placeholder(review.OwnerDID, value.Type, atproto.StableKey(value.Type, review.ProjectID))
-	mutation.Record = raw
-	if p.Prior.CID != "" {
-		mutation.ExpectedCID = &p.Prior.CID
-	}
+	mutation := e.manifestMutation(review, p)
 	ref, err := e.Publisher.Publish(ctx, review.OwnerDID, "manifest:"+p.RunID, mutation)
 	if err != nil {
 		return atproto.Reference{}, err
@@ -403,6 +450,7 @@ func (e Engine) publish(ctx context.Context, account string, review Review, cons
 
 func (e Engine) canonicalReview(ctx context.Context, owner, project string) (Review, atproto.Reference, error) {
 	manifest, ref, err := e.readManifest(ctx, owner, project)
+	e = e.forManifest(manifest)
 	if err != nil {
 		return Review{}, atproto.Reference{}, err
 	}
@@ -411,7 +459,7 @@ func (e Engine) canonicalReview(ctx context.Context, owner, project string) (Rev
 }
 
 func (e Engine) fetch(ctx context.Context, owner string, ref atproto.Reference, out any) error {
-	prefix := "at://" + owner + "/"
+	prefix := e.recordPrefix(owner)
 	if !strings.HasPrefix(ref.URI, prefix) {
 		return fmt.Errorf("%w: cross-owner canonical reference", ErrInvalidCanonical)
 	}
@@ -419,7 +467,7 @@ func (e Engine) fetch(ctx context.Context, owner string, ref atproto.Reference, 
 	if len(parts) != 2 {
 		return fmt.Errorf("%w: invalid canonical URI", ErrInvalidCanonical)
 	}
-	r, err := e.Records.Get(ctx, placeholder(owner, parts[0], parts[1]))
+	r, err := e.Records.Get(ctx, e.mutation(owner, parts[0], parts[1]))
 	if err != nil {
 		return err
 	}
@@ -486,7 +534,8 @@ func (e Engine) Reconcile(ctx context.Context, account, owner, project string) e
 	if err != nil {
 		return err
 	}
-	_, remote, err := e.readManifest(ctx, owner, project)
+	currentManifest, remote, err := e.readManifest(ctx, owner, project)
+	e = e.forManifest(currentManifest)
 	if err != nil {
 		return err
 	}
@@ -494,6 +543,10 @@ func (e Engine) Reconcile(ctx context.Context, account, owner, project string) e
 		return e.finishActivation(ctx, account, project, remote)
 	}
 	review, ref, err := e.canonicalReview(ctx, owner, project)
+	if e.Space != nil {
+		parts := strings.Split(ref.URI, "/")
+		e.Generation = parts[len(parts)-1]
+	}
 	if err != nil {
 		return err
 	}
@@ -501,7 +554,7 @@ func (e Engine) Reconcile(ctx context.Context, account, owner, project string) e
 	if err != nil {
 		return err
 	}
-	if !consent.Public || review.HasTelemetry && !consent.Telemetry {
+	if !e.authorized(consent) || review.HasTelemetry && !consent.Telemetry {
 		return ErrConsent
 	}
 	return e.project(ctx, account, review, consent, ref)
@@ -519,10 +572,11 @@ func (e Engine) Update(ctx context.Context, account, owner, project string, chan
 	if err != nil {
 		return atproto.Reference{}, err
 	}
-	if !consent.Public {
+	if !e.authorized(consent) {
 		return atproto.Reference{}, ErrNotMigrated
 	}
 	remote, prior, err := e.readManifest(ctx, owner, project)
+	e = e.forManifest(remote)
 	if err != nil {
 		return atproto.Reference{}, err
 	}
@@ -555,17 +609,17 @@ func (e Engine) Update(ctx context.Context, account, owner, project string, chan
 			return atproto.Reference{}, ErrChanged
 		}
 		progress, err := e.progress(ctx, resumed, local)
+		if e.Space != nil {
+			e.Generation = e.manifestKey(project, progress.Prior.CID)
+			e.PublicationRunID = progress.RunID
+		}
 		if err != nil {
 			return atproto.Reference{}, err
 		}
 		if len(progress.Entries) != len(resumed.Entries) || len(progress.Shards) != (len(resumed.Entries)+99)/100 {
 			return atproto.Reference{}, atproto.ErrConflict
 		}
-		value := manifest{Type: Namespace + "manifest", ProjectID: project, Digest: resumed.Digest, Refs: progress.Shards}
-		raw, _ := json.Marshal(value)
-		mutation := placeholder(owner, value.Type, atproto.StableKey(value.Type, project))
-		mutation.Record = raw
-		mutation.ExpectedCID = &progress.Prior.CID
+		mutation := e.manifestMutation(resumed, progress)
 		confirmed, err := e.Publisher.Publish(ctx, owner, "manifest:"+progress.RunID, mutation)
 		if err != nil {
 			return atproto.Reference{}, err
@@ -663,7 +717,7 @@ func ApplyChanges(review Review, changes []Change, telemetryConsent bool) (Revie
 				entry.Values[field] = value
 			}
 		}
-		if change.Table == "project_runtime_settings" && !telemetryConsent {
+		if change.Table == "project_runtime_settings" && !telemetryConsent && review.SpaceURI == "" {
 			if v, ok := entry.Values["telemetry_enabled"]; ok && fmt.Sprint(v.Value) == "1" {
 				return Review{}, ErrConsent
 			}
@@ -680,7 +734,7 @@ func ApplyChanges(review Review, changes []Change, telemetryConsent bool) (Revie
 	review.HasTelemetry = false
 	for _, entry := range entries {
 		d, _ := definition(entry.Table)
-		review.HasTelemetry = review.HasTelemetry || hasTelemetry(entry, d)
+		review.HasTelemetry = review.HasTelemetry || reviewTelemetry(review, entry, d)
 		review.Entries = append(review.Entries, entry)
 	}
 	return finalize(review)
@@ -694,10 +748,11 @@ func (e Engine) Import(ctx context.Context, account, owner, project string, cons
 		return err
 	}
 	m, ref, err := e.readManifest(ctx, owner, project)
+	e = e.forManifest(m)
 	if err != nil {
 		return err
 	}
-	if !consent.Public || consent.ReviewDigest != m.Digest {
+	if !e.authorized(consent) || consent.ReviewDigest != m.Digest {
 		return ErrConsent
 	}
 	review, err := e.rebuildReview(ctx, owner, project, m, ref)

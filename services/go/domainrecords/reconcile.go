@@ -46,6 +46,7 @@ func decodeEntity(project string, fields map[string]json.RawMessage) (Entry, err
 	return entry, nil
 }
 func (e Engine) rebuildReview(ctx context.Context, owner, project string, m manifest, ref atproto.Reference) (Review, error) {
+	e = e.forManifest(m)
 	_, err := e.DB.Execute(ctx, statement("INSERT INTO domain_reconciliation_runs(project_id,manifest_cid,owner_did) VALUES(?,?,?) ON CONFLICT(project_id,manifest_cid) DO NOTHING", turso.Text(project), turso.Text(ref.CID), turso.Text(owner)))
 	if err != nil {
 		return Review{}, err
@@ -85,11 +86,11 @@ func (e Engine) rebuildReview(ctx context.Context, owner, project string, m mani
 			return Review{}, fmt.Errorf("%w: invalid manifest shard", ErrInvalidCanonical)
 		}
 		shardRaw, _ := json.Marshal(shard)
-		shardKey := atproto.StableKey(shard.Type, digest(shardRaw))
-		if m.Refs[shardIndex].URI != "at://"+owner+"/"+shard.Type+"/"+shardKey {
+		shardKey := e.shardKey(shard.Type, shardRaw)
+		if m.Refs[shardIndex].URI != e.recordURI(owner, shard.Type, shardKey) {
 			return Review{}, fmt.Errorf("%w: invalid shard identity", ErrInvalidCanonical)
 		}
-		if err = e.cacheVersion(ctx, Review{OwnerDID: owner, ProjectID: project, Digest: m.Digest}, shard.Type, shardKey, m.Refs[shardIndex]); err != nil {
+		if err = e.cacheVersion(ctx, Review{SpaceURI: e.spaceURI(), OwnerDID: owner, ProjectID: project, Digest: m.Digest}, shard.Type, shardKey, m.Refs[shardIndex]); err != nil {
 			return Review{}, err
 		}
 		for entryIndex < len(shard.Refs) {
@@ -106,14 +107,14 @@ func (e Engine) rebuildReview(ctx context.Context, owner, project string, m mani
 			if err != nil {
 				return Review{}, fmt.Errorf("%w: %v", ErrInvalidCanonical, err)
 			}
-			encoded, err := encode(project, entry)
+			encoded, err := e.encode(project, entry)
 			if err != nil {
 				return Review{}, fmt.Errorf("%w: %v", ErrInvalidCanonical, err)
 			}
-			if entityRef.URI != "at://"+owner+"/"+encoded.Collection+"/"+encoded.Key {
+			if entityRef.URI != e.recordURI(owner, encoded.Collection, encoded.Key) {
 				return Review{}, fmt.Errorf("%w: invalid entity identity", ErrInvalidCanonical)
 			}
-			if err = e.cacheVersion(ctx, Review{OwnerDID: owner, ProjectID: project, Digest: m.Digest}, encoded.Collection, encoded.Key, entityRef); err != nil {
+			if err = e.cacheVersion(ctx, Review{SpaceURI: e.spaceURI(), OwnerDID: owner, ProjectID: project, Digest: m.Digest}, encoded.Collection, encoded.Key, entityRef); err != nil {
 				return Review{}, err
 			}
 			raw, _ := json.Marshal(entry)
@@ -132,7 +133,7 @@ func (e Engine) rebuildReview(ctx context.Context, owner, project string, m mani
 		shardIndex++
 		entryIndex = 0
 	}
-	review := Review{OwnerDID: owner, ProjectID: project, Entries: []Entry{}}
+	review := Review{SpaceURI: e.spaceURI(), OwnerDID: owner, ProjectID: project, Entries: []Entry{}}
 	lastTable, lastID := "", ""
 	pageSize := 1000
 	for {
@@ -157,7 +158,7 @@ func (e Engine) rebuildReview(ctx context.Context, owner, project string, m mani
 			if err != nil {
 				return Review{}, err
 			}
-			review.HasTelemetry = review.HasTelemetry || hasTelemetry(entry, d)
+			review.HasTelemetry = review.HasTelemetry || reviewTelemetry(review, entry, d)
 			lastTable, lastID = fmt.Sprint(row[0].Value), fmt.Sprint(row[1].Value)
 			if len(review.Entries) > MaxEntries {
 				return Review{}, errors.New("canonical record count exceeds limit")

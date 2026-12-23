@@ -255,6 +255,19 @@ func TestMaintenanceCleanupTransactionRollsBackOnSchemaFailure(t *testing.T) {
 	}
 }
 
+func TestGlobalRetentionDefersPrivateSpaceHistoryToCanonicalMaintenance(t *testing.T) {
+	s := canonicalMaintenanceFixture(t)
+	mustExec(t, s, "INSERT OR REPLACE INTO domain_canonical_projects(project_id,private_consent,telemetry_consent) VALUES(?,1,1)", projectID)
+	mustExec(t, s, "INSERT INTO private_request_logs(id,project_id,timestamp,method,status) VALUES('canonical-history',?,?,'tools/list','200')", projectID, s.now().Unix()-40*86400)
+	result, err := s.runMaintenance(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if num(result["counts"].(row)["private_request_logs"]) != 0 || tableCount(t, s, "private_request_logs") != 1 {
+		t.Fatal("deleted canonical history before its Space retention commit", result)
+	}
+}
+
 func canonicalMaintenanceFixture(t *testing.T) *Service {
 	s := maintenanceFixture(t)
 	for _, sql := range []string{
@@ -264,7 +277,7 @@ func canonicalMaintenanceFixture(t *testing.T) *Service {
 		"CREATE TABLE atproto_session_leases(did TEXT,session_hash TEXT,lease_until INTEGER)",
 		"CREATE TABLE provider_operation_locks(project_id TEXT PRIMARY KEY,lease_until INTEGER)",
 		"CREATE TABLE atproto_metadata_proposals(project_id TEXT,status TEXT)",
-		"CREATE TABLE domain_canonical_projects(project_id TEXT PRIMARY KEY)",
+		"CREATE TABLE domain_canonical_projects(project_id TEXT PRIMARY KEY,private_consent INTEGER NOT NULL DEFAULT 0,telemetry_consent INTEGER NOT NULL DEFAULT 0)",
 		"CREATE TABLE domain_native_intents(project_id TEXT,status TEXT)",
 		"CREATE TABLE sync_publication_plans(project_id TEXT,job_id TEXT,state TEXT)",
 		"INSERT INTO domain_canonical_projects(project_id) VALUES('project')",

@@ -21,7 +21,7 @@ type ConflictReview struct {
 
 func (s *Service) InspectConflict(ctx context.Context, account, project string) (*ConflictReview, error) {
 	var result *ConflictReview
-	err := s.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	err := s.WithEngine(ctx, account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		var err error
 		result, err = s.inspectConflict(ctx, e, account, owner, project)
 		return err
@@ -60,7 +60,7 @@ func (s *Service) ResolveConflict(ctx context.Context, account, project, intentI
 	if action != "discard" || intentID == "" || expectedCurrentCID == "" {
 		return errors.New("invalid publication conflict resolution")
 	}
-	return s.WithEngine(ctx, account, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
+	return s.WithEngine(ctx, account, project, func(ctx context.Context, owner string, e *domainrecords.Engine) error {
 		return s.resolveConflict(ctx, e, account, owner, project, intentID, expectedCurrentCID)
 	})
 }

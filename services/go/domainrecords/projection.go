@@ -27,6 +27,9 @@ CREATE TABLE domain_project_audits(project_id TEXT PRIMARY KEY,owner_did TEXT NO
 `
 
 func (e Engine) state(ctx context.Context, account, project string) (Consent, atproto.Reference, error) {
+	if e.Space != nil {
+		return e.spaceState(ctx, account, project)
+	}
 	r, err := e.DB.Execute(ctx, statement("SELECT review_digest,public_consent,telemetry_consent,manifest_uri,manifest_cid FROM domain_canonical_projects WHERE project_id=? AND account_id=?", turso.Text(project), turso.Text(account)))
 	if err != nil {
 		return Consent{}, atproto.Reference{}, err
@@ -38,14 +41,14 @@ func (e Engine) state(ctx context.Context, account, project string) (Consent, at
 	if len(row) != 5 {
 		return Consent{}, atproto.Reference{}, errors.New("invalid canonical project state")
 	}
-	return Consent{fmt.Sprint(row[0].Value), fmt.Sprint(row[1].Value) == "1", fmt.Sprint(row[2].Value) == "1"}, atproto.Reference{URI: fmt.Sprint(row[3].Value), CID: fmt.Sprint(row[4].Value)}, nil
+	return Consent{ReviewDigest: fmt.Sprint(row[0].Value), Public: fmt.Sprint(row[1].Value) == "1", Telemetry: fmt.Sprint(row[2].Value) == "1"}, atproto.Reference{URI: fmt.Sprint(row[3].Value), CID: fmt.Sprint(row[4].Value)}, nil
 }
 
 func (e Engine) project(ctx context.Context, account string, review Review, consent Consent, ref atproto.Reference) error {
 	if err := e.owner(ctx, account, review.OwnerDID); err != nil {
 		return err
 	}
-	if !consent.Public || review.HasTelemetry && !consent.Telemetry {
+	if !e.authorized(consent) || review.SpaceURI != e.spaceURI() || review.HasTelemetry && !consent.Telemetry {
 		return ErrConsent
 	}
 	native := []turso.Statement{}
@@ -66,11 +69,21 @@ func (e Engine) project(ctx context.Context, account string, review Review, cons
 	// JSON. Its statement count is bounded by the registry, not record count.
 	token := atproto.StableKey("projection", review.OwnerDID+review.ProjectID+review.Digest)
 	batch := []turso.Statement{statement("INSERT INTO domain_projection_guards(token,valid) SELECT ?,CASE WHEN (NOT EXISTS(SELECT 1 FROM projects WHERE id=?) OR EXISTS(SELECT 1 FROM projects WHERE id=? AND account_id=?)) AND NOT EXISTS(SELECT 1 FROM domain_canonical_projects WHERE project_id=? AND (account_id<>? OR owner_did<>?)) THEN 1 ELSE 0 END", turso.Text(token), turso.Text(review.ProjectID), turso.Text(review.ProjectID), turso.Text(account), turso.Text(review.ProjectID), turso.Text(account), turso.Text(review.OwnerDID))}
+	if e.Space != nil {
+		pins, err := e.rootPinStatements(review, ref, token)
+		if err != nil {
+			return err
+		}
+		batch = append(batch, pins...)
+	}
+	if e.RequireMigrationSourceMatch && !handled {
+		batch = append(batch, e.migrationGuards(review, token, consent.Telemetry)...)
+	}
 	if handled {
 		batch = append(batch, native...)
 	} else {
 		// Upsert parents before children, preserving every private column on updates.
-		for _, d := range definitions {
+		for _, d := range e.definitions() {
 			columns := []string{d.IDColumn()}
 			expressions := []string{"row_id"}
 			updates := []string{}
@@ -123,7 +136,7 @@ func (e Engine) project(ctx context.Context, account string, review Review, cons
 			batch = append(batch, statement("INSERT INTO domain_projection_guards(token,valid) SELECT ?||':'||?,CASE WHEN NOT EXISTS(SELECT 1 FROM "+d.Table+" t JOIN domain_projection_rows s ON s.row_id=t."+d.IDColumn()+" WHERE s.project_id=? AND s.generation=? AND s.table_name=? AND NOT(t."+d.Selector+")) THEN 1 ELSE 0 END", turso.Text(token), turso.Text(d.Table), turso.Text(review.ProjectID), turso.Text(review.Digest), turso.Text(d.Table), turso.Text(review.ProjectID)))
 			batch = append(batch, statement("INSERT INTO "+d.Table+"("+strings.Join(columns, ",")+") SELECT "+strings.Join(expressions, ",")+" FROM domain_projection_rows WHERE project_id=? AND generation=? AND table_name=? ON CONFLICT("+d.IDColumn()+") DO UPDATE SET "+strings.Join(updates, ","), args...))
 		}
-		batch = append(batch, pruneStatements(review.ProjectID, review.Digest, true, !consent.Telemetry)...)
+		batch = append(batch, e.pruneStatements(review.ProjectID, review.Digest, true, !consent.Telemetry)...)
 
 		batch = append(batch, statement("INSERT INTO mcp_catalog_revisions(project_id,revision) VALUES(?,1) ON CONFLICT(project_id) DO UPDATE SET revision=revision+1", turso.Text(review.ProjectID)))
 	}
@@ -131,11 +144,13 @@ func (e Engine) project(ctx context.Context, account string, review Review, cons
 	if consent.Telemetry {
 		telemetry = 1
 	}
-	batch = append(batch, statement("UPDATE domain_record_versions SET generation=? WHERE owner_did=? AND project_id=? AND uri IN(SELECT i.uri FROM domain_publication_items i JOIN domain_publication_runs r ON r.run_id=i.run_id WHERE r.project_id=? AND r.digest=?)", turso.Text(review.Digest), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.ProjectID), turso.Text(review.Digest)))
+	if e.Space == nil {
+		batch = append(batch, statement("UPDATE domain_record_versions SET generation=? WHERE owner_did=? AND project_id=? AND uri IN(SELECT i.uri FROM domain_publication_items i JOIN domain_publication_runs r ON r.run_id=i.run_id WHERE r.project_id=? AND r.digest=?)", turso.Text(e.versionGeneration(review)), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.ProjectID), turso.Text(review.Digest)))
+	}
 	batch = append(batch,
-		statement("UPDATE domain_publication_runs SET completed=1 WHERE project_id=? AND owner_did=? AND digest=?", turso.Text(review.ProjectID), turso.Text(review.OwnerDID), turso.Text(review.Digest)),
-		statement("INSERT INTO domain_record_retirements(owner_did,project_id,collection,rkey,uri,cid,retired_at) SELECT owner_did,project_id,collection,rkey,uri,cid,? FROM domain_record_versions WHERE owner_did=? AND project_id=? AND generation<>? ON CONFLICT(owner_did,collection,rkey) DO NOTHING", turso.Integer(time.Now().Unix()), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.Digest)),
-		statement("DELETE FROM domain_record_retirements WHERE owner_did=? AND project_id=? AND uri IN(SELECT uri FROM domain_record_versions WHERE owner_did=? AND project_id=? AND generation=?)", turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.Digest)),
+		statement("UPDATE domain_publication_runs SET completed=1 WHERE project_id=? AND owner_did=? AND digest=? AND (?='' OR run_id=?)", turso.Text(review.ProjectID), turso.Text(review.OwnerDID), turso.Text(review.Digest), turso.Text(e.PublicationRunID), turso.Text(e.PublicationRunID)),
+		statement("INSERT INTO domain_record_retirements(owner_did,project_id,collection,rkey,uri,cid,retired_at) SELECT owner_did,project_id,collection,rkey,uri,cid,? FROM domain_record_versions WHERE owner_did=? AND project_id=? AND generation<>? ON CONFLICT(owner_did,collection,rkey) DO NOTHING", turso.Integer(time.Now().Unix()), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(e.versionGeneration(review))),
+		statement("DELETE FROM domain_record_retirements WHERE owner_did=? AND project_id=? AND uri IN(SELECT uri FROM domain_record_versions WHERE owner_did=? AND project_id=? AND generation=?)", turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(review.OwnerDID), turso.Text(review.ProjectID), turso.Text(e.versionGeneration(review))),
 	)
 	active := turso.Null()
 	for _, entry := range review.Entries {
@@ -146,10 +161,16 @@ func (e Engine) project(ctx context.Context, account string, review Review, cons
 		}
 	}
 	batch = append(batch, statement("INSERT INTO domain_canonical_projects(project_id,account_id,owner_did,manifest_uri,manifest_cid,review_digest,public_consent,telemetry_consent,target_active_release_id,hydrated,native_projection,updated_at) VALUES(?,?,?,?,?,?,1,?,?,0,?,?) ON CONFLICT(project_id) DO UPDATE SET manifest_uri=excluded.manifest_uri,manifest_cid=excluded.manifest_cid,review_digest=excluded.review_digest,public_consent=1,telemetry_consent=excluded.telemetry_consent,target_active_release_id=excluded.target_active_release_id,hydrated=0,native_projection=excluded.native_projection,updated_at=excluded.updated_at", turso.Text(review.ProjectID), turso.Text(account), turso.Text(review.OwnerDID), turso.Text(ref.URI), turso.Text(ref.CID), turso.Text(review.Digest), turso.Integer(telemetry), active, turso.Integer(nativeFlag(handled)), turso.Integer(time.Now().Unix())), statement("DELETE FROM domain_projection_guards WHERE token=? OR token LIKE ?", turso.Text(token), turso.Text(token+":%")))
+	if e.Space != nil {
+		batch = append(batch, statement("UPDATE domain_canonical_projects SET private_consent=1,space_uri=? WHERE project_id=? AND account_id=? AND manifest_cid=?", turso.Text(e.spaceURI()), turso.Text(review.ProjectID), turso.Text(account), turso.Text(ref.CID)))
+	}
 	if len(batch) > turso.MaxStatements {
 		return errors.New("projection exceeds bounded transaction")
 	}
 	if _, err := e.DB.Batch(ctx, batch); err != nil {
+		if e.RequireMigrationSourceMatch && strings.Contains(err.Error(), "CHECK constraint failed") && strings.Contains(err.Error(), "valid") {
+			return ErrChanged
+		}
 		return err
 	}
 	return e.finishActivation(ctx, account, review.ProjectID, ref)
@@ -185,7 +206,7 @@ func (e Engine) finishActivation(ctx context.Context, account, project string, r
 	}
 	batch := []turso.Statement{statement("INSERT INTO mcp_catalog_revisions(project_id,revision) SELECT ?,1 WHERE COALESCE((SELECT active_release_id FROM projects WHERE id=?),'')<>COALESCE(?,'') ON CONFLICT(project_id) DO UPDATE SET revision=revision+1", turso.Text(project), turso.Text(project), active), statement("UPDATE projects SET active_release_id=? WHERE id=? AND account_id=? AND EXISTS(SELECT 1 FROM domain_canonical_projects WHERE project_id=? AND manifest_cid=?)", active, turso.Text(project), turso.Text(account), turso.Text(project), turso.Text(ref.CID))}
 	if fmt.Sprint(r.Rows[0][3].Value) == "0" {
-		batch = append(batch, pruneStatements(project, fmt.Sprint(r.Rows[0][2].Value), false, fmt.Sprint(r.Rows[0][4].Value) == "0")...)
+		batch = append(batch, e.pruneStatements(project, fmt.Sprint(r.Rows[0][2].Value), false, fmt.Sprint(r.Rows[0][4].Value) == "0")...)
 	}
 	batch = append(batch, statement("UPDATE domain_canonical_projects SET hydrated=1 WHERE project_id=? AND account_id=? AND manifest_cid=?", turso.Text(project), turso.Text(account), turso.Text(ref.CID)))
 	_, err = e.DB.Batch(ctx, batch)
@@ -199,12 +220,13 @@ func nativeFlag(v bool) int64 {
 	}
 	return 0
 }
-func pruneStatements(project, generation string, preserveActive, preserveTelemetry bool) []turso.Statement {
+func (e Engine) pruneStatements(project, generation string, preserveActive, preserveTelemetry bool) []turso.Statement {
 	// Omitted telemetry remains private local history, rather than a deletion
 	// requested by the canonical metadata generation.
 	out := []turso.Statement{}
-	for i := len(definitions) - 1; i >= 0; i-- {
-		d := definitions[i]
+	defs := e.definitions()
+	for i := len(defs) - 1; i >= 0; i-- {
+		d := defs[i]
 		if d.Table == "projects" || preserveTelemetry && d.Telemetry {
 			continue
 		}

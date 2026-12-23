@@ -253,7 +253,91 @@ func Compatible(previous, next []byte) error {
 	}
 	delete(oldDoc, "$type")
 	delete(newDoc, "$type")
+	// The owner explicitly retired public project storage. Revoking this exact
+	// legacy permission set is a policy change, not a change to a data contract.
+	// Do not make this an escape hatch for other permission changes or NSIDs.
+	if retiredPublicRecordGrant(oldDoc, newDoc) {
+		return nil
+	}
 	return compatibleNode(oldDoc, newDoc, "schema")
+}
+
+func retiredPublicRecordGrant(previous, next map[string]any) bool {
+	const retired = "dev.mycontextprotocol.data.authRecords"
+	if previous["id"] != retired || next["id"] != retired || previous["lexicon"] != float64(1) || next["lexicon"] != float64(1) {
+		return false
+	}
+	for _, doc := range []map[string]any{previous, next} {
+		for key := range doc {
+			if key != "id" && key != "lexicon" && key != "defs" && key != "description" {
+				return false
+			}
+		}
+	}
+	main := func(doc map[string]any) (map[string]any, bool) {
+		defs, ok := doc["defs"].(map[string]any)
+		if !ok || len(defs) != 1 {
+			return nil, false
+		}
+		value, ok := defs["main"].(map[string]any)
+		if !ok || value["type"] != "permission-set" {
+			return nil, false
+		}
+		for key := range value {
+			switch key {
+			case "type", "title", "detail", "description", "title:lang", "detail:lang", "permissions":
+			default:
+				return nil, false
+			}
+		}
+		return value, true
+	}
+	oldMain, oldOK := main(previous)
+	newMain, newOK := main(next)
+	if !oldOK || !newOK {
+		return false
+	}
+	oldPermissions, oldOK := oldMain["permissions"].([]any)
+	newPermissions, newOK := newMain["permissions"].([]any)
+	if !oldOK || !newOK || len(oldPermissions) == 0 || len(newPermissions) != 0 {
+		return false
+	}
+	for _, item := range oldPermissions {
+		permission, ok := item.(map[string]any)
+		if !ok || permission["type"] != "permission" || permission["resource"] != "repo" {
+			return false
+		}
+		for key := range permission {
+			if key != "type" && key != "resource" && key != "collection" && key != "action" && key != "description" {
+				return false
+			}
+		}
+		collections, ok := permission["collection"].([]any)
+		if !ok || len(collections) == 0 {
+			return false
+		}
+		for _, item := range collections {
+			collection, ok := item.(string)
+			if !ok || !strings.HasPrefix(collection, "dev.mycontextprotocol.data.") {
+				return false
+			}
+			if _, err := syntax.ParseNSID(collection); err != nil {
+				return false
+			}
+		}
+		if value, exists := permission["action"]; exists {
+			actions, ok := value.([]any)
+			if !ok || len(actions) == 0 {
+				return false
+			}
+			for _, action := range actions {
+				if action != "create" && action != "update" && action != "delete" {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 func compatibleNode(previous, next any, path string) error {

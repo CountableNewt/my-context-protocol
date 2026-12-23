@@ -559,7 +559,7 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		return Usage(op.Method + " does not accept --data or --set")
 	}
 	fields := map[string]any{}
-	if body != nil && (isXRPC || name == "tangled connect") {
+	if body != nil && (isXRPC || name == "tangled connect" || name == "publication publish") {
 		value, err := decodeJSON(body)
 		if err != nil {
 			return err
@@ -646,6 +646,15 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		fields["provider"] = "tangled"
 		body, _ = json.Marshal(fields)
 	}
+	if name == "publication publish" {
+		if e := privateSpaceConsent(fields); e != nil {
+			return e
+		}
+		body, e = json.Marshal(fields)
+		if e != nil {
+			return e
+		}
+	}
 	if isXRPC && name == "github repos" {
 		query.Set("provider", "github")
 	}
@@ -669,5 +678,24 @@ func run(ctx context.Context, args []string, env map[string]string, input io.Rea
 		return e
 	}
 	emit(responseJSON(data))
+	return nil
+}
+
+// Public publication consent never authorizes a private Spaces migration.
+func privateSpaceConsent(fields map[string]any) error {
+	if public, exists := fields["public"]; exists && public != false {
+		return Usage("Public publication has been replaced by private ATProto Spaces; review the private destination again")
+	}
+	if fields["private"] != true {
+		return Usage("Private Spaces migration requires explicit private=true consent")
+	}
+	spaceURI, ok := fields["space_uri"].(string)
+	if !ok || !strings.HasPrefix(spaceURI, "at:space/") || strings.TrimSpace(spaceURI) != spaceURI {
+		return Usage("Private Spaces migration requires the exact space_uri returned by publication review")
+	}
+	if digest, ok := fields["review_digest"].(string); !ok || strings.TrimSpace(digest) == "" {
+		return Usage("Private Spaces migration requires the reviewed digest")
+	}
+	fields["public"] = false
 	return nil
 }

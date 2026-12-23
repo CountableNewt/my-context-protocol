@@ -23,7 +23,7 @@ export function ProjectConnectionSummary({ project }: { project: Project }) {
     <div className="min-w-0 space-y-1.5 text-sm" aria-label="Repository connection">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{repositoryProviderLabel(connection.provider)}</Badge>
-        {connection.provider === "tangled" && project.atproto_publication_completed === false && <Badge variant="secondary">Records not published</Badge>}
+        {connection.provider === "tangled" && project.atproto_publication_completed === false && <Badge variant="secondary">Private Space migration needed</Badge>}
       </div>
       <p className="break-all font-medium">{repositoryOwnerLabel(connection)}/{connection.repo_name}</p>
       <p className="text-muted-foreground break-all">Branch: {connection.default_branch}</p>

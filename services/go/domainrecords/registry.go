@@ -62,7 +62,23 @@ func Registry() []Definition {
 	}
 	return out
 }
+
+var privateRequestLogs = Definition{"private_request_logs", Namespace + "privateRequestLog", "project_id=?", fields("release_id client_id method status error_code mcp_capability_kind mcp_capability_key", "latency_ms", "timestamp", ""), true}
+
+// SpaceRegistry includes private operational history only for the private destination.
+func SpaceRegistry() []Definition { return append(Registry(), privateRequestLogs) }
+
+func (e Engine) definitions() []Definition {
+	if e.Space != nil {
+		return SpaceRegistry()
+	}
+	return definitions
+}
+
 func definition(table string) (Definition, error) {
+	if table == privateRequestLogs.Table {
+		return privateRequestLogs, nil
+	}
 	for _, d := range definitions {
 		if d.Table == table {
 			return d, nil
@@ -71,6 +87,9 @@ func definition(table string) (Definition, error) {
 	return Definition{}, errors.New("table is not public domain state")
 }
 func byCollection(collection string) (Definition, error) {
+	if collection == privateRequestLogs.Collection {
+		return privateRequestLogs, nil
+	}
 	for _, d := range definitions {
 		if d.Collection == collection {
 			return d, nil
