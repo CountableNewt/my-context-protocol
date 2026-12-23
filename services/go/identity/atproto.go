@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -135,6 +136,7 @@ func (s *Service) startATProto(w http.ResponseWriter, r *http.Request, handle, t
 	}
 	redirect, state, err := s.config.ATProto.Client.StartAuth(r.Context(), handle)
 	if err != nil {
+		slog.Error("ATProto StartAuth failed", "error", err)
 		s.fail(w, 503, "ATProto authorization is temporarily unavailable")
 		return
 	}
@@ -144,6 +146,7 @@ func (s *Service) startATProto(w http.ResponseWriter, r *http.Request, handle, t
 		return
 	}
 	if err = s.config.ATProto.Accounts.SaveLoginFlow(r.Context(), state, browser, ATProtoLoginFlow{target, link}, s.now().Add(10*time.Minute)); err != nil {
+		slog.Error("ATProto SaveLoginFlow failed", "error", err)
 		s.fail(w, 503, "Could not persist authorization")
 		return
 	}

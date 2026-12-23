@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -243,6 +244,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	account, err := s.store.UpsertAccount(r.Context(), user, encrypted, s.admin(user.Login, user.ID))
 	if err != nil || account == nil {
+		slog.Error("GitHub callback UpsertAccount failed", "error", err)
 		s.fail(w, 503, "Auth service temporarily unavailable")
 		return
 	}
@@ -252,10 +254,12 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = s.store.IssueHandoff(r.Context(), handoff, account.ID, s.now().Add(5*time.Minute)); err != nil {
+		slog.Error("GitHub callback IssueHandoff failed", "error", err)
 		s.fail(w, 503, "Auth service temporarily unavailable")
 		return
 	}
 	if err = s.establishSession(w, r, account.ID); err != nil {
+		slog.Error("GitHub callback establishSession failed", "error", err)
 		s.fail(w, 503, "Auth service temporarily unavailable")
 		return
 	}
